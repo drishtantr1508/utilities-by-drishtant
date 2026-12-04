@@ -897,14 +897,7 @@ body {
   display: block;
 }
 
-/* For Streamlit Calculator: clip out any fixed bottom embed footer bar */
-.tool-frame-layer[data-app-id="salary-calculator"] {
-  overflow: hidden !important;
-}
-
-.tool-frame-layer[data-app-id="salary-calculator"] .tool-webview-iframe {
-  height: calc(100% + 44px) !important;
-}
+/* Edge-to-Edge Frames Canvas */
 
 /* Active Tools Banner on Homepage */
 .active-tools-banner {
