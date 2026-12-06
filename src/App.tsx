@@ -4,6 +4,7 @@ import { AppItem, BackGestureState } from './types';
 import { Navbar, ThemeMode } from './components/Navbar';
 import { AppCard } from './components/AppCard';
 import { PreviewModal } from './components/PreviewModal';
+import { ServerControlModal } from './components/ServerControlModal';
 import { InAppToolView, ToolTab } from './components/InAppToolView';
 import { Search } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
@@ -53,6 +54,7 @@ export const App: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [previewApp, setPreviewApp] = useState<AppItem | null>(null);
+  const [serverModalOpen, setServerModalOpen] = useState(false);
 
   // Tab & In-App WebView state
   const [openTabs, setOpenTabs] = useState<ToolTab[]>([]);
@@ -84,6 +86,10 @@ export const App: React.FC = () => {
 
   // Navigate Back (unwinds linear history stack without recursion loops)
   const navigateBack = useCallback(() => {
+    if (serverModalOpen) {
+      setServerModalOpen(false);
+      return;
+    }
     // 1. If preview modal is open, dismiss it first
     if (previewApp) {
       setPreviewApp(null);
@@ -101,17 +107,17 @@ export const App: React.FC = () => {
       setActiveTabId(destination);
       return nextStack;
     });
-  }, [previewApp]);
+  }, [previewApp, serverModalOpen]);
 
   // Dynamically inform Android whether the in-app back callback should be enabled
   // If on homepage and no modal is open, backEnabled=false so Android OS triggers native predictive back-to-home!
   useEffect(() => {
-    const canGoBackInApp = Boolean(previewApp || activeTabId !== 'home' || navHistory.length > 1);
+    const canGoBackInApp = Boolean(serverModalOpen || previewApp || activeTabId !== 'home' || navHistory.length > 1);
 
     if (window.AndroidBackBridge && typeof window.AndroidBackBridge.setBackEnabled === 'function') {
       window.AndroidBackBridge.setBackEnabled(canGoBackInApp);
     }
-  }, [previewApp, activeTabId, navHistory]);
+  }, [serverModalOpen, previewApp, activeTabId, navHistory]);
 
   // Listen for native Android 14+ Predictive Back Gesture events from MainActivity
   useEffect(() => {
@@ -120,7 +126,9 @@ export const App: React.FC = () => {
       if (!detail) return;
 
       if (detail.type === 'START') {
-        const dest = previewApp
+        const dest = serverModalOpen
+          ? 'server-modal'
+          : previewApp
           ? 'preview-modal'
           : (navHistory.length > 1 ? navHistory[navHistory.length - 2] : 'home');
 
@@ -135,7 +143,9 @@ export const App: React.FC = () => {
       } else if (detail.type === 'PROGRESS') {
         setBackGesture((prev) => {
           if (!prev) {
-            const dest = previewApp
+            const dest = serverModalOpen
+              ? 'server-modal'
+              : previewApp
               ? 'preview-modal'
               : (navHistory.length > 1 ? navHistory[navHistory.length - 2] : 'home');
             return {
@@ -168,7 +178,7 @@ export const App: React.FC = () => {
     return () => {
       window.removeEventListener('NATIVE_PREDICTIVE_BACK', handleNativePredictiveBack);
     };
-  }, [previewApp, navHistory, activeTabId, navigateBack]);
+  }, [serverModalOpen, previewApp, navHistory, activeTabId, navigateBack]);
 
   const cycleTheme = () => {
     setThemeMode((prev) => {
@@ -309,6 +319,7 @@ export const App: React.FC = () => {
         themeMode={themeMode}
         isEffectiveDark={isEffectiveDark}
         onCycleTheme={cycleTheme}
+        onOpenServerControl={() => setServerModalOpen(true)}
       />
 
       <main className="main-content">
@@ -423,6 +434,13 @@ export const App: React.FC = () => {
         app={previewApp}
         backGesture={backGesture}
         onClose={() => setPreviewApp(null)}
+      />
+
+      {/* GCP Server Control Modal */}
+      <ServerControlModal
+        isOpen={serverModalOpen}
+        backGesture={backGesture}
+        onClose={() => setServerModalOpen(false)}
       />
     </div>
   );

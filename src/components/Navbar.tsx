@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sun, Moon, Laptop, Command } from 'lucide-react';
+import { Sun, Moon, Laptop, Command, Server } from 'lucide-react';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -7,12 +7,14 @@ interface NavbarProps {
   themeMode: ThemeMode;
   isEffectiveDark: boolean;
   onCycleTheme: () => void;
+  onOpenServerControl: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   themeMode,
   isEffectiveDark,
   onCycleTheme,
+  onOpenServerControl,
 }) => {
   const renderThemeIcon = () => {
     switch (themeMode) {
@@ -50,6 +52,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         <div className="header-actions">
+          <button
+            onClick={onOpenServerControl}
+            className="theme-toggle-btn"
+            aria-label="GCP Server Control"
+            title="Manage GCP Server Services"
+          >
+            <Server size={16} />
+          </button>
           <button
             onClick={onCycleTheme}
             className="theme-toggle-btn"
