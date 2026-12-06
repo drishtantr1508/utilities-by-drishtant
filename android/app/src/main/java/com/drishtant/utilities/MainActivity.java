@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
@@ -341,6 +342,20 @@ public class MainActivity extends BridgeActivity {
                 public String getInitialLaunchAppId() {
                     String appId = getIntent() != null ? getIntent().getStringExtra("launch_app_id") : null;
                     return appId != null ? appId : "";
+                }
+
+                @JavascriptInterface
+                public void openExternalUrl(String url) {
+                    if (url == null || url.trim().isEmpty()) return;
+                    runOnUiThread(() -> {
+                        try {
+                            Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url.trim()));
+                            browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(browserIntent);
+                        } catch (Exception e) {
+                            android.util.Log.e("MainActivity", "Failed to open external URL: " + url, e);
+                        }
+                    });
                 }
             }, "AndroidAppBridge");
 

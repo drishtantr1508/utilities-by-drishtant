@@ -144,15 +144,21 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
             >
               <RotateCw size={14} />
             </button>
-            <a
-              href={targetApp.url}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={() => {
+                const appBridge = (window as any).AndroidAppBridge;
+                if (appBridge && typeof appBridge.openExternalUrl === 'function') {
+                  appBridge.openExternalUrl(targetApp.url);
+                } else {
+                  window.open(targetApp.url, '_blank', 'noopener,noreferrer');
+                }
+              }}
               className="tool-nav-btn tool-action-btn"
               title="Open in External Browser"
             >
               <ExternalLink size={14} />
-            </a>
+            </button>
             <button
               onClick={() => onCloseTab(targetApp.id)}
               className="tool-nav-btn tool-close-btn"
