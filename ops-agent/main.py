@@ -276,7 +276,19 @@ async def _proxy_request(target_base: str, target_path: str, request: Request) -
     if request.url.query:
         target_url = f"{target_url}?{request.url.query}"
     body = await request.body()
-    headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "content-length")}
+    hop_by_hop = {
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "keep-alive",
+        "proxy-authenticate",
+        "proxy-authorization",
+        "te",
+        "trailers",
+        "upgrade",
+    }
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in hop_by_hop}
     try:
         async with httpx.AsyncClient(timeout=60.0) as client:
             upstream = await client.request(
