@@ -1,11 +1,13 @@
 import base64
+from collections import defaultdict, deque
 import hashlib
 import hmac
 import json
 import os
 import subprocess
+from threading import Lock
 import time
-from typing import Dict, Literal
+from typing import Deque, Dict, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
@@ -118,6 +120,49 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class RollingRateLimiter:
+    """Thread-safe in-memory rolling (sliding window) rate limiter."""
+
+    def __init__(self, max_requests: int = 3, window_seconds: int = 60):
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self._requests: Dict[str, Deque[float]] = defaultdict(deque)
+        self._lock = Lock()
+
+    def _get_client_ip(self, request: Request) -> str:
+        nf_ip = request.headers.get("x-nf-client-connection-ip")
+        if nf_ip:
+            return nf_ip.strip()
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+        return request.client.host if request.client else "unknown"
+
+    def check_and_record(self, request: Request, scope: str = "") -> None:
+        client_ip = self._get_client_ip(request)
+        key = f"{scope}:{client_ip}" if scope else client_ip
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+
+        with self._lock:
+            q = self._requests[key]
+            while q and q[0] <= cutoff:
+                q.popleft()
+
+            if len(q) >= self.max_requests:
+                retry_after = max(1, int(self.window_seconds - (now - q[0])) + 1)
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Rate limit exceeded (3 requests/min). Please wait {retry_after}s before trying again.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+            q.append(now)
+
+
+ops_login_limiter = RollingRateLimiter(max_requests=3, window_seconds=60)
+
+
 class ActionRequest(BaseModel):
     action: Literal["start", "stop", "restart"]
 
@@ -217,7 +262,8 @@ def ops_health():
 
 
 @app.post("/ops/auth/login")
-def ops_login(req: LoginRequest):
+def ops_login(req: LoginRequest, request: Request):
+    ops_login_limiter.check_and_record(request, scope="ops-login")
     email_ok = hmac.compare_digest(req.email.strip().lower(), OPS_ADMIN_EMAIL.strip().lower())
     pass_ok = hmac.compare_digest(req.password, OPS_ADMIN_PASSWORD)
     if not (email_ok and pass_ok):
