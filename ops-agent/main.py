@@ -19,7 +19,7 @@ app = FastAPI(title="Utilities Ops Agent & Gateway", version="1.0.0")
 
 NETLIFY_PROXY_SECRET = os.getenv("NETLIFY_PROXY_SECRET", "")
 OPS_SECRET_KEY = os.getenv("OPS_SECRET_KEY", "")
-OPS_ADMIN_EMAIL = os.getenv("OPS_ADMIN_EMAIL", "drishtant.rai2000@gmail.com")
+OPS_ADMIN_EMAIL = os.getenv("OPS_ADMIN_EMAIL", "")
 OPS_ADMIN_PASSWORD = os.getenv("OPS_ADMIN_PASSWORD", "")
 TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30  # 30 days
 
