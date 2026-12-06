@@ -286,6 +286,8 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  min-width: 0;
+  flex: 1;
 }
 
 .card-icon-frame {
@@ -315,12 +317,17 @@ body {
 }
 
 .status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.65rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .status-live {
@@ -395,6 +402,7 @@ body {
 .btn-icon {
   width: 32px;
   height: 32px;
+  flex-shrink: 0;
   border-radius: 6px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -913,8 +921,7 @@ body {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow-sm);
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
 }
 
 .active-tools-inner::-webkit-scrollbar {
@@ -947,6 +954,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .active-pill {
