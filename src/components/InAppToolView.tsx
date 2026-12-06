@@ -171,11 +171,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
           const isDestination = isGestureActive && backGesture?.destinationTabId === tab.app.id;
           const frameUrl = tab.app.previewUrl || tab.app.url;
 
-          if (!isCurrentActive && !isDestination) {
-            return null;
-          }
-
-          let layerStyle: React.CSSProperties = {};
+          let layerStyle: React.CSSProperties = { display: 'none' };
           if (isCurrentActive) {
             layerStyle = {
               display: 'block',
