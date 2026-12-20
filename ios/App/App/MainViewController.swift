@@ -25,41 +25,107 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
     private var nativeSplashOverlay: UIView?
     private var nativeSplashIconView: UIImageView?
     private var hasAnimatedNativeSplash = false
+    private let storageDefaultsKey = "ios_webview_local_storage_v1"
 
-    private let bridgeScript = """
-    (function() {
-        if (window.__iosNativeBridgesInstalled) return;
-        window.__iosNativeBridgesInstalled = true;
+    private func buildBridgeScript() -> String {
+        let savedMap = (UserDefaults.standard.dictionary(forKey: storageDefaultsKey) as? [String: [String: String]]) ?? [:]
+        let jsonData = (try? JSONSerialization.data(withJSONObject: savedMap, options: [])) ?? Data("{}".utf8)
+        let savedJson = String(data: jsonData, encoding: .utf8) ?? "{}"
 
-        window.IOSHapticsBridge = {
-            click: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'click' }); },
-            tick: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'tick' }); },
-            heavy: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'heavy' }); },
-            zoomStep: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_step' }); },
-            zoomEnd: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_end' }); },
-            performHaptic: function(t) { window.webkit.messageHandlers.iosHaptics.postMessage({ type: t || 'click' }); }
-        };
+        return """
+        (function() {
+            // 1. Restore & persist localStorage across iOS WKWebView restarts (including cross-origin iframes)
+            if (!window.__iosStorageBridgeInstalled) {
+                window.__iosStorageBridgeInstalled = true;
+                try {
+                    var origin = window.location.origin;
+                    var snapshot = \(savedJson);
+                    var originData = snapshot[origin];
+                    if (originData && typeof originData === 'object') {
+                        Object.keys(originData).forEach(function(k) {
+                            try {
+                                if (window.localStorage.getItem(k) === null) {
+                                    window.localStorage.setItem(k, originData[k]);
+                                }
+                            } catch (e) {}
+                        });
+                    }
 
-        window.IOSTTSBridge = {
-            speak: function(text) { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'speak', text: text || '' }); },
-            stop: function() { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'stop' }); }
-        };
+                    var origSetItem = Storage.prototype.setItem;
+                    var origRemoveItem = Storage.prototype.removeItem;
+                    var origClear = Storage.prototype.clear;
 
-        window.IOSThemeBridge = {
-            setSystemBarTheme: function(isDark) { window.webkit.messageHandlers.iosTheme.postMessage({ isDark: !!isDark }); }
-        };
+                    Storage.prototype.setItem = function(k, v) {
+                        origSetItem.apply(this, arguments);
+                        if (this === window.localStorage) {
+                            var valStr = String(v);
+                            if (valStr.length <= 65536) {
+                                try {
+                                    window.webkit.messageHandlers.iosStorage.postMessage({
+                                        op: 'set', origin: window.location.origin, key: String(k), value: valStr
+                                    });
+                                } catch (e) {}
+                            }
+                        }
+                    };
 
-        window.IOSAppBridge = {
-            hasNativeSplash: function() { return true; },
-            getInitialLaunchAppId: function() { return ''; },
-            openExternalUrl: function(url) { window.webkit.messageHandlers.iosApp.postMessage({ action: 'openExternal', url: url || '' }); }
-        };
+                    Storage.prototype.removeItem = function(k) {
+                        origRemoveItem.apply(this, arguments);
+                        if (this === window.localStorage) {
+                            try {
+                                window.webkit.messageHandlers.iosStorage.postMessage({
+                                    op: 'remove', origin: window.location.origin, key: String(k)
+                                });
+                            } catch (e) {}
+                        }
+                    };
 
-        window.IOSBackBridge = {
-            setBackEnabled: function(enabled) { window.webkit.messageHandlers.iosBack.postMessage({ enabled: !!enabled }); }
-        };
-    })();
-    """
+                    Storage.prototype.clear = function() {
+                        origClear.apply(this, arguments);
+                        if (this === window.localStorage) {
+                            try {
+                                window.webkit.messageHandlers.iosStorage.postMessage({
+                                    op: 'clear', origin: window.location.origin
+                                });
+                            } catch (e) {}
+                        }
+                    };
+                } catch (e) {}
+            }
+
+            if (window.__iosNativeBridgesInstalled) return;
+            window.__iosNativeBridgesInstalled = true;
+
+            window.IOSHapticsBridge = {
+                click: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'click' }); },
+                tick: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'tick' }); },
+                heavy: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'heavy' }); },
+                zoomStep: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_step' }); },
+                zoomEnd: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_end' }); },
+                performHaptic: function(t) { window.webkit.messageHandlers.iosHaptics.postMessage({ type: t || 'click' }); }
+            };
+
+            window.IOSTTSBridge = {
+                speak: function(text) { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'speak', text: text || '' }); },
+                stop: function() { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'stop' }); }
+            };
+
+            window.IOSThemeBridge = {
+                setSystemBarTheme: function(isDark) { window.webkit.messageHandlers.iosTheme.postMessage({ isDark: !!isDark }); }
+            };
+
+            window.IOSAppBridge = {
+                hasNativeSplash: function() { return true; },
+                getInitialLaunchAppId: function() { return ''; },
+                openExternalUrl: function(url) { window.webkit.messageHandlers.iosApp.postMessage({ action: 'openExternal', url: url || '' }); }
+            };
+
+            window.IOSBackBridge = {
+                setBackEnabled: function(enabled) { window.webkit.messageHandlers.iosBack.postMessage({ enabled: !!enabled }); }
+            };
+        })();
+        """
+    }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         return isDarkStatusBar ? .lightContent : .darkContent
@@ -81,7 +147,7 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        webView?.evaluateJavaScript(bridgeScript, completionHandler: nil)
+        webView?.evaluateJavaScript(buildBridgeScript(), completionHandler: nil)
         runNativeSplashExitIfNeeded()
     }
 
@@ -154,16 +220,17 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
         webView.allowsBackForwardNavigationGestures = false
 
         let contentController = webView.configuration.userContentController
-        let handlerNames = ["iosHaptics", "iosTTS", "iosTheme", "iosApp", "iosBack"]
+        let handlerNames = ["iosHaptics", "iosTTS", "iosTheme", "iosApp", "iosBack", "iosStorage"]
         for name in handlerNames {
             contentController.removeScriptMessageHandler(forName: name)
             contentController.add(self, name: name)
         }
 
-        // Inject into all frames (including tool iframes) so haptics work directly without cross-origin hops
-        let userScript = WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        // Inject into all frames (including tool iframes) so haptics & persistent storage work directly
+        let scriptSource = buildBridgeScript()
+        let userScript = WKUserScript(source: scriptSource, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         contentController.addUserScript(userScript)
-        webView.evaluateJavaScript(bridgeScript, completionHandler: nil)
+        webView.evaluateJavaScript(scriptSource, completionHandler: nil)
     }
 
     private func setupEdgeBackGesture() {
@@ -259,9 +326,40 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
                 }
             }
 
+        case "iosStorage":
+            handleStorageMessage(body)
+
         default:
             break
         }
+    }
+
+    private func handleStorageMessage(_ body: [String: Any]) {
+        guard let op = body["op"] as? String,
+              let origin = body["origin"] as? String,
+              !origin.isEmpty else { return }
+
+        var all = (UserDefaults.standard.dictionary(forKey: storageDefaultsKey) as? [String: [String: String]]) ?? [:]
+        var originMap = all[origin] ?? [:]
+
+        switch op {
+        case "set":
+            if let key = body["key"] as? String, let value = body["value"] as? String {
+                originMap[key] = value
+                all[origin] = originMap
+            }
+        case "remove":
+            if let key = body["key"] as? String {
+                originMap.removeValue(forKey: key)
+                all[origin] = originMap
+            }
+        case "clear":
+            all.removeValue(forKey: origin)
+        default:
+            return
+        }
+
+        UserDefaults.standard.set(all, forKey: storageDefaultsKey)
     }
 
     // MARK: - Apple Taptic Engine
