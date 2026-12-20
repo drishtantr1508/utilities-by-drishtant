@@ -212,26 +212,27 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
 
     // MARK: - Apple Taptic Engine
     private func triggerHaptic(_ type: String) {
-        DispatchQueue.main.async { [weak self] in
+        let fire = { [weak self] in
             guard let self = self else { return }
             switch type {
             case "tick", "selection":
-                self.rigidImpact.prepare()
-                self.rigidImpact.impactOccurred(intensity: 0.65)
+                self.rigidImpact.impactOccurred(intensity: 0.55)
                 self.rigidImpact.prepare()
             case "zoom_step":
-                self.lightImpact.prepare()
-                self.lightImpact.impactOccurred(intensity: 0.80)
+                self.lightImpact.impactOccurred(intensity: 0.75)
                 self.lightImpact.prepare()
             case "zoom_end", "heavy":
-                self.heavyImpact.prepare()
                 self.heavyImpact.impactOccurred(intensity: 1.0)
                 self.heavyImpact.prepare()
             default:
-                self.mediumImpact.prepare()
-                self.mediumImpact.impactOccurred(intensity: 1.0)
-                self.mediumImpact.prepare()
+                self.rigidImpact.impactOccurred(intensity: 0.90)
+                self.rigidImpact.prepare()
             }
+        }
+        if Thread.isMainThread {
+            fire()
+        } else {
+            DispatchQueue.main.async(execute: fire)
         }
     }
 
