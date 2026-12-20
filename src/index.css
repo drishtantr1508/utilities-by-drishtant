@@ -726,7 +726,7 @@ body {
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
   padding-top: env(safe-area-inset-top, 0px);
   z-index: 20;
-  transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.30s ease;
   will-change: transform, opacity;
 }
 
@@ -917,19 +917,20 @@ body {
 
 .tool-frame-layer {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 53px);
+  top: env(safe-area-inset-top, 0px);
   left: 0;
   right: 0;
   bottom: 0;
   width: 100%;
-  height: calc(100% - env(safe-area-inset-top, 0px) - 53px);
+  height: calc(100% - env(safe-area-inset-top, 0px));
   overflow: hidden;
-  transition: top 0.30s cubic-bezier(0.22, 1, 0.36, 1), height 0.30s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(0, 53px, 0);
+  will-change: transform;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .in-app-tool-wrapper.nav-hidden .tool-frame-layer {
-  top: env(safe-area-inset-top, 0px);
-  height: calc(100% - env(safe-area-inset-top, 0px));
+  transform: translate3d(0, 0, 0);
 }
 
 .tool-webview-iframe {
