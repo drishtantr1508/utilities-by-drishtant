@@ -6,7 +6,11 @@ interface SplashScreenProps {
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onPhaseChange }) => {
   const [phase, setPhase] = useState<'hold' | 'zoom' | 'done'>(() => {
-    if (typeof window !== 'undefined' && (window as any).AndroidAppBridge?.hasNativeSplash?.()) {
+    if (
+      typeof window !== 'undefined' &&
+      ((window as any).AndroidAppBridge?.hasNativeSplash?.() ||
+        (window as any).IOSAppBridge?.hasNativeSplash?.())
+    ) {
       return 'done';
     }
     return 'hold';

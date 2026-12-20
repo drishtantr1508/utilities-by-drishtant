@@ -22,6 +22,9 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
     private var isInAppBackEnabled = false
     private var isDarkStatusBar = false
     private var hasConfiguredWebView = false
+    private var nativeSplashOverlay: UIView?
+    private var nativeSplashIconView: UIImageView?
+    private var hasAnimatedNativeSplash = false
 
     private let bridgeScript = """
     (function() {
@@ -47,6 +50,7 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
         };
 
         window.IOSAppBridge = {
+            hasNativeSplash: function() { return true; },
             getInitialLaunchAppId: function() { return ''; },
             openExternalUrl: function(url) { window.webkit.messageHandlers.iosApp.postMessage({ action: 'openExternal', url: url || '' }); }
         };
@@ -72,11 +76,61 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
         prepareHaptics()
         configureWebView()
         setupEdgeBackGesture()
+        setupNativeSplashOverlay()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         webView?.evaluateJavaScript(bridgeScript, completionHandler: nil)
+        runNativeSplashExitIfNeeded()
+    }
+
+    private func setupNativeSplashOverlay() {
+        let overlay = UIView(frame: view.bounds)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.backgroundColor = .black
+        overlay.isUserInteractionEnabled = false
+
+        let iconView = UIImageView(image: UIImage(named: "Splash"))
+        iconView.contentMode = .center
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(iconView)
+
+        NSLayoutConstraint.activate([
+            iconView.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            iconView.centerYAnchor.constraint(equalTo: overlay.centerYAnchor)
+        ])
+
+        view.addSubview(overlay)
+        self.nativeSplashOverlay = overlay
+        self.nativeSplashIconView = iconView
+    }
+
+    private func runNativeSplashExitIfNeeded() {
+        guard !hasAnimatedNativeSplash,
+              let overlay = nativeSplashOverlay,
+              let iconView = nativeSplashIconView else { return }
+        hasAnimatedNativeSplash = true
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
+            UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseOut]) {
+                iconView.transform = CGAffineTransform(scaleX: 0.84, y: 0.84)
+            } completion: { _ in
+                let timing = UICubicTimingParameters(controlPoint1: CGPoint(x: 0.4, y: 0.0), controlPoint2: CGPoint(x: 0.2, y: 1.0))
+                let animator = UIViewPropertyAnimator(duration: 0.48, timingParameters: timing)
+                animator.addAnimations {
+                    iconView.transform = CGAffineTransform(scaleX: 22.0, y: 22.0)
+                    iconView.alpha = 0.0
+                    overlay.alpha = 0.0
+                }
+                animator.addCompletion { _ in
+                    overlay.removeFromSuperview()
+                    self?.nativeSplashOverlay = nil
+                    self?.nativeSplashIconView = nil
+                }
+                animator.startAnimation()
+            }
+        }
     }
 
     private func prepareHaptics() {
