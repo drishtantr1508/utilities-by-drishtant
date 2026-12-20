@@ -1501,3 +1501,19 @@ html.light-theme .splash-overlay {
     opacity: 0;
   }
 }
+
+/* Hide scrollbars cleanly across Android & iOS WebViews */
+html,
+body,
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}

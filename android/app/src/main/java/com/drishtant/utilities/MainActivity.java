@@ -1,5 +1,9 @@
 package com.drishtant.utilities;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -15,6 +19,7 @@ import android.os.VibratorManager;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
+import android.view.animation.PathInterpolator;
 import android.webkit.JavascriptInterface;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -40,12 +45,57 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setupNativeSplashAnimation();
         setupEdgeToEdge();
         initVibrator();
         initTTS();
         setupPredictiveBack();
         setupBridges();
         handleWidgetLaunch(getIntent());
+    }
+
+    private void setupNativeSplashAnimation() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSplashScreen().setOnExitAnimationListener(splashScreenView -> {
+                View iconView = splashScreenView.getIconView();
+                if (iconView != null) {
+                    ObjectAnimator dipX = ObjectAnimator.ofFloat(iconView, View.SCALE_X, 1f, 0.84f);
+                    ObjectAnimator dipY = ObjectAnimator.ofFloat(iconView, View.SCALE_Y, 1f, 0.84f);
+                    dipX.setDuration(140);
+                    dipY.setDuration(140);
+
+                    ObjectAnimator zoomX = ObjectAnimator.ofFloat(iconView, View.SCALE_X, 0.84f, 22f);
+                    ObjectAnimator zoomY = ObjectAnimator.ofFloat(iconView, View.SCALE_Y, 0.84f, 22f);
+                    ObjectAnimator iconFade = ObjectAnimator.ofFloat(iconView, View.ALPHA, 1f, 0f);
+                    ObjectAnimator bgFade = ObjectAnimator.ofFloat(splashScreenView, View.ALPHA, 1f, 0f);
+
+                    zoomX.setDuration(480);
+                    zoomY.setDuration(480);
+                    iconFade.setDuration(440);
+                    bgFade.setDuration(460);
+                    bgFade.setStartDelay(120);
+
+                    AnimatorSet dipSet = new AnimatorSet();
+                    dipSet.playTogether(dipX, dipY);
+
+                    AnimatorSet zoomSet = new AnimatorSet();
+                    zoomSet.playTogether(zoomX, zoomY, iconFade, bgFade);
+                    zoomSet.setInterpolator(new PathInterpolator(0.4f, 0f, 0.2f, 1f));
+
+                    AnimatorSet fullSet = new AnimatorSet();
+                    fullSet.playSequentially(dipSet, zoomSet);
+                    fullSet.addListener(new AnimatorListenerAdapter() {
+                        @Override
+                        public void onAnimationEnd(Animator animation) {
+                            splashScreenView.remove();
+                        }
+                    });
+                    fullSet.start();
+                } else {
+                    splashScreenView.remove();
+                }
+            });
+        }
     }
 
     @Override
@@ -266,6 +316,9 @@ public class MainActivity extends BridgeActivity {
             bridge.getWebView().post(() -> {
                 try {
                     bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+                    bridge.getWebView().setVerticalScrollBarEnabled(false);
+                    bridge.getWebView().setHorizontalScrollBarEnabled(false);
+                    bridge.getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
                 } catch (Exception ignored) {}
             });
 
@@ -338,6 +391,11 @@ public class MainActivity extends BridgeActivity {
 
             // App Lifecycle & Widget Deep Link Bridge
             bridge.getWebView().addJavascriptInterface(new Object() {
+                @JavascriptInterface
+                public boolean hasNativeSplash() {
+                    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+                }
+
                 @JavascriptInterface
                 public String getInitialLaunchAppId() {
                     String appId = getIntent() != null ? getIntent().getStringExtra("launch_app_id") : null;

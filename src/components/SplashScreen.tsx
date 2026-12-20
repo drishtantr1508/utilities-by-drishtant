@@ -5,9 +5,19 @@ interface SplashScreenProps {
 }
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onPhaseChange }) => {
-  const [phase, setPhase] = useState<'hold' | 'zoom' | 'done'>('hold');
+  const [phase, setPhase] = useState<'hold' | 'zoom' | 'done'>(() => {
+    if (typeof window !== 'undefined' && (window as any).AndroidAppBridge?.hasNativeSplash?.()) {
+      return 'done';
+    }
+    return 'hold';
+  });
 
   useEffect(() => {
+    if (phase === 'done') {
+      onPhaseChange?.('done');
+      return;
+    }
+
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia &&
