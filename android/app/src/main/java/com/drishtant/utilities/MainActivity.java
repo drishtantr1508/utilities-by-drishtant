@@ -44,6 +44,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setupEdgeToEdge();
         super.onCreate(savedInstanceState);
         setupNativeSplashAnimation();
         setupEdgeToEdge();
