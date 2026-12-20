@@ -1403,19 +1403,19 @@ html.light-theme .splash-overlay {
 }
 
 .splash-icon-svg {
-  width: 64px;
-  height: 64px;
+  width: 80px;
+  height: 80px;
   will-change: transform, opacity;
   transform-origin: center center;
 }
 
 .splash-zoom-out {
   pointer-events: none;
-  animation: splash-overlay-fade 0.68s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: splash-overlay-fade 0.70s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .splash-zoom-out .splash-icon-svg {
-  animation: splash-icon-zoom-through 0.68s cubic-bezier(0.55, -0.3, 0.2, 1) forwards;
+  animation: splash-icon-zoom-through 0.70s cubic-bezier(0.45, -0.25, 0.15, 1) forwards;
 }
 
 @keyframes splash-icon-zoom-through {
@@ -1423,12 +1423,12 @@ html.light-theme .splash-overlay {
     transform: scale(1);
     opacity: 1;
   }
-  22% {
-    transform: scale(0.84);
+  20% {
+    transform: scale(0.86);
     opacity: 1;
   }
   100% {
-    transform: scale(24);
+    transform: scale(28);
     opacity: 0;
   }
 }

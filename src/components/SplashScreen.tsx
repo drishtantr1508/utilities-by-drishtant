@@ -24,12 +24,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onPhaseChange }) => 
     const t1 = window.setTimeout(() => {
       setPhase('zoom');
       onPhaseChange?.('zoom');
-    }, 520);
+    }, 350);
 
     const t2 = window.setTimeout(() => {
       setPhase('done');
       onPhaseChange?.('done');
-    }, 1200);
+    }, 1050);
 
     return () => {
       window.clearTimeout(t1);
