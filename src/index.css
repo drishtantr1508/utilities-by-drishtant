@@ -1368,7 +1368,7 @@ div[style*="position:fixed"][style*="bottom"][style*="right"]:has(a[href*="netli
    Minimal X-Style Launch Splash Screen (iOS & Android)
    ========================================================================== */
 .site-wrapper.splash-app-reveal {
-  animation: splash-app-bounce-in 0.44s cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+  animation: splash-app-bounce-in 0.68s cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
   transform-origin: center center;
 }
 
@@ -1411,11 +1411,11 @@ html.light-theme .splash-overlay {
 
 .splash-zoom-out {
   pointer-events: none;
-  animation: splash-overlay-fade 0.44s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: splash-overlay-fade 0.68s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .splash-zoom-out .splash-icon-svg {
-  animation: splash-icon-zoom-through 0.44s cubic-bezier(0.55, -0.3, 0.2, 1) forwards;
+  animation: splash-icon-zoom-through 0.68s cubic-bezier(0.55, -0.3, 0.2, 1) forwards;
 }
 
 @keyframes splash-icon-zoom-through {
