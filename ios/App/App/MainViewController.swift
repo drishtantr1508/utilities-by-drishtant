@@ -20,9 +20,49 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
     private var edgeBackGesture: UIScreenEdgePanGestureRecognizer!
     private var isInAppBackEnabled = false
     private var isDarkStatusBar = false
+    private var hasConfiguredWebView = false
+
+    private let bridgeScript = """
+    (function() {
+        if (window.__iosNativeBridgesInstalled) return;
+        window.__iosNativeBridgesInstalled = true;
+
+        window.IOSHapticsBridge = {
+            click: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'click' }); },
+            tick: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'tick' }); },
+            heavy: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'heavy' }); },
+            zoomStep: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_step' }); },
+            zoomEnd: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_end' }); },
+            performHaptic: function(t) { window.webkit.messageHandlers.iosHaptics.postMessage({ type: t || 'click' }); }
+        };
+
+        window.IOSTTSBridge = {
+            speak: function(text) { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'speak', text: text || '' }); },
+            stop: function() { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'stop' }); }
+        };
+
+        window.IOSThemeBridge = {
+            setSystemBarTheme: function(isDark) { window.webkit.messageHandlers.iosTheme.postMessage({ isDark: !!isDark }); }
+        };
+
+        window.IOSAppBridge = {
+            getInitialLaunchAppId: function() { return ''; },
+            openExternalUrl: function(url) { window.webkit.messageHandlers.iosApp.postMessage({ action: 'openExternal', url: url || '' }); }
+        };
+
+        window.IOSBackBridge = {
+            setBackEnabled: function(enabled) { window.webkit.messageHandlers.iosBack.postMessage({ enabled: !!enabled }); }
+        };
+    })();
+    """
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         return isDarkStatusBar ? .lightContent : .darkContent
+    }
+
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        configureWebView()
     }
 
     override func viewDidLoad() {
@@ -33,6 +73,11 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
         setupEdgeBackGesture()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        webView?.evaluateJavaScript(bridgeScript, completionHandler: nil)
+    }
+
     private func prepareHaptics() {
         lightImpact.prepare()
         mediumImpact.prepare()
@@ -41,7 +86,8 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
     }
 
     private func configureWebView() {
-        guard let webView = self.webView else { return }
+        guard !hasConfiguredWebView, let webView = self.webView else { return }
+        hasConfiguredWebView = true
 
         // True edge-to-edge under notch / Dynamic Island / home indicator & no rubber-band bounce
         webView.scrollView.bounces = false
@@ -55,42 +101,9 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
             contentController.add(self, name: name)
         }
 
-        let bridgeScript = """
-        (function() {
-            if (window.__iosNativeBridgesInstalled) return;
-            window.__iosNativeBridgesInstalled = true;
-
-            window.IOSHapticsBridge = {
-                click: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'click' }); },
-                tick: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'tick' }); },
-                heavy: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'heavy' }); },
-                zoomStep: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_step' }); },
-                zoomEnd: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_end' }); },
-                performHaptic: function(t) { window.webkit.messageHandlers.iosHaptics.postMessage({ type: t || 'click' }); }
-            };
-
-            window.IOSTTSBridge = {
-                speak: function(text) { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'speak', text: text || '' }); },
-                stop: function() { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'stop' }); }
-            };
-
-            window.IOSThemeBridge = {
-                setSystemBarTheme: function(isDark) { window.webkit.messageHandlers.iosTheme.postMessage({ isDark: !!isDark }); }
-            };
-
-            window.IOSAppBridge = {
-                getInitialLaunchAppId: function() { return ''; },
-                openExternalUrl: function(url) { window.webkit.messageHandlers.iosApp.postMessage({ action: 'openExternal', url: url || '' }); }
-            };
-
-            window.IOSBackBridge = {
-                setBackEnabled: function(enabled) { window.webkit.messageHandlers.iosBack.postMessage({ enabled: !!enabled }); }
-            };
-        })();
-        """
-
         let userScript = WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         contentController.addUserScript(userScript)
+        webView.evaluateJavaScript(bridgeScript, completionHandler: nil)
     }
 
     private func setupEdgeBackGesture() {
