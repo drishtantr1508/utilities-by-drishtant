@@ -71,15 +71,18 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', isEffectiveDark ? 'dark' : 'light');
     localStorage.setItem('utilities_theme_mode', themeMode);
 
-    // Sync native Android status bar overlay and icon colors
+    // Sync native status bar overlay and icon colors (Android & iOS)
     if (Capacitor.isNativePlatform()) {
       StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
       StatusBar.setStyle({ style: isEffectiveDark ? Style.Dark : Style.Light }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: '#00000000' }).catch(() => {});
+      if (Capacitor.getPlatform() === 'android') {
+        StatusBar.setBackgroundColor({ color: '#00000000' }).catch(() => {});
+      }
 
-      // Native Android navigation gesture bar & status bar icon colors bridge
-      if (window.AndroidThemeBridge && typeof window.AndroidThemeBridge.setSystemBarTheme === 'function') {
-        window.AndroidThemeBridge.setSystemBarTheme(isEffectiveDark);
+      // Native navigation gesture bar & status bar icon colors bridge
+      const themeBridge = window.AndroidThemeBridge || (window as any).IOSThemeBridge;
+      if (themeBridge && typeof themeBridge.setSystemBarTheme === 'function') {
+        themeBridge.setSystemBarTheme(isEffectiveDark);
       }
     }
   }, [themeMode, isEffectiveDark, activeTabId]);
@@ -114,8 +117,9 @@ export const App: React.FC = () => {
   useEffect(() => {
     const canGoBackInApp = Boolean(serverModalOpen || previewApp || activeTabId !== 'home' || navHistory.length > 1);
 
-    if (window.AndroidBackBridge && typeof window.AndroidBackBridge.setBackEnabled === 'function') {
-      window.AndroidBackBridge.setBackEnabled(canGoBackInApp);
+    const backBridge = window.AndroidBackBridge || (window as any).IOSBackBridge;
+    if (backBridge && typeof backBridge.setBackEnabled === 'function') {
+      backBridge.setBackEnabled(canGoBackInApp);
     }
   }, [serverModalOpen, previewApp, activeTabId, navHistory]);
 
@@ -255,9 +259,9 @@ export const App: React.FC = () => {
       }
     };
 
-    // 1. Check native AndroidAppBridge initial intent on startup
+    // 1. Check native AndroidAppBridge / IOSAppBridge initial intent on startup
     try {
-      const bridge = (window as any).AndroidAppBridge;
+      const bridge = (window as any).AndroidAppBridge || (window as any).IOSAppBridge;
       if (bridge && typeof bridge.getInitialLaunchAppId === 'function') {
         const initial = bridge.getInitialLaunchAppId();
         if (initial) {

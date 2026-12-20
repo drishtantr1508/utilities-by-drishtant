@@ -1,0 +1,259 @@
+import UIKit
+import WebKit
+import AVFoundation
+import Capacitor
+
+@objc(MainViewController)
+class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpeechSynthesizerDelegate, UIGestureRecognizerDelegate {
+
+    // Pre-warmed Taptic Engine generators for zero-latency tactile feedback
+    private let lightImpact = UIImpactFeedbackGenerator(style: .light)
+    private let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
+    private let rigidImpact = UIImpactFeedbackGenerator(style: .rigid)
+    private let selectionFeedback = UISelectionFeedbackGenerator()
+
+    // Native Text-to-Speech
+    private let synthesizer = AVSpeechSynthesizer()
+    private var speechQueue: [String] = []
+
+    // Interactive left-edge swipe gesture for predictive back navigation
+    private var edgeBackGesture: UIScreenEdgePanGestureRecognizer!
+    private var isInAppBackEnabled = false
+    private var isDarkStatusBar = false
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        return isDarkStatusBar ? .lightContent : .darkContent
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        synthesizer.delegate = self
+        prepareHaptics()
+        configureWebView()
+        setupEdgeBackGesture()
+    }
+
+    private func prepareHaptics() {
+        lightImpact.prepare()
+        mediumImpact.prepare()
+        rigidImpact.prepare()
+        selectionFeedback.prepare()
+    }
+
+    private func configureWebView() {
+        guard let webView = self.webView else { return }
+
+        // True edge-to-edge under notch / Dynamic Island / home indicator & no rubber-band bounce
+        webView.scrollView.bounces = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.allowsBackForwardNavigationGestures = false
+
+        let contentController = webView.configuration.userContentController
+        let handlerNames = ["iosHaptics", "iosTTS", "iosTheme", "iosApp", "iosBack"]
+        for name in handlerNames {
+            contentController.removeScriptMessageHandler(forName: name)
+            contentController.add(self, name: name)
+        }
+
+        let bridgeScript = """
+        (function() {
+            if (window.__iosNativeBridgesInstalled) return;
+            window.__iosNativeBridgesInstalled = true;
+
+            window.IOSHapticsBridge = {
+                click: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'click' }); },
+                tick: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'tick' }); },
+                heavy: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'heavy' }); },
+                zoomStep: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_step' }); },
+                zoomEnd: function() { window.webkit.messageHandlers.iosHaptics.postMessage({ type: 'zoom_end' }); },
+                performHaptic: function(t) { window.webkit.messageHandlers.iosHaptics.postMessage({ type: t || 'click' }); }
+            };
+
+            window.IOSTTSBridge = {
+                speak: function(text) { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'speak', text: text || '' }); },
+                stop: function() { window.webkit.messageHandlers.iosTTS.postMessage({ action: 'stop' }); }
+            };
+
+            window.IOSThemeBridge = {
+                setSystemBarTheme: function(isDark) { window.webkit.messageHandlers.iosTheme.postMessage({ isDark: !!isDark }); }
+            };
+
+            window.IOSAppBridge = {
+                getInitialLaunchAppId: function() { return ''; },
+                openExternalUrl: function(url) { window.webkit.messageHandlers.iosApp.postMessage({ action: 'openExternal', url: url || '' }); }
+            };
+
+            window.IOSBackBridge = {
+                setBackEnabled: function(enabled) { window.webkit.messageHandlers.iosBack.postMessage({ enabled: !!enabled }); }
+            };
+        })();
+        """
+
+        let userScript = WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        contentController.addUserScript(userScript)
+    }
+
+    private func setupEdgeBackGesture() {
+        guard let webView = self.webView else { return }
+        edgeBackGesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleEdgeBackPan(_:)))
+        edgeBackGesture.edges = .left
+        edgeBackGesture.delegate = self
+        edgeBackGesture.isEnabled = false
+        webView.addGestureRecognizer(edgeBackGesture)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return false
+    }
+
+    @objc private func handleEdgeBackPan(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard isInAppBackEnabled else { return }
+        let translation = gesture.translation(in: view)
+        let velocity = gesture.velocity(in: view)
+        let threshold = max(160.0, view.bounds.width * 0.42)
+        let progress = Float(min(1.0, max(0.0, translation.x / threshold)))
+        let touch = gesture.location(in: view)
+
+        switch gesture.state {
+        case .began:
+            triggerHaptic("tick")
+            dispatchBackGesture(type: "START", progress: 0.0, touchX: Float(touch.x), touchY: Float(touch.y))
+        case .changed:
+            dispatchBackGesture(type: "PROGRESS", progress: progress, touchX: Float(touch.x), touchY: Float(touch.y))
+        case .ended:
+            if progress > 0.30 || velocity.x > 420.0 {
+                triggerHaptic("click")
+                dispatchBackGesture(type: "INVOKED", progress: 1.0, touchX: Float(touch.x), touchY: Float(touch.y))
+            } else {
+                dispatchBackGesture(type: "CANCELLED", progress: 0.0, touchX: Float(touch.x), touchY: Float(touch.y))
+            }
+        case .cancelled, .failed:
+            dispatchBackGesture(type: "CANCELLED", progress: 0.0, touchX: Float(touch.x), touchY: Float(touch.y))
+        default:
+            break
+        }
+    }
+
+    private func dispatchBackGesture(type: String, progress: Float, touchX: Float, touchY: Float) {
+        let js = """
+        window.dispatchEvent(new CustomEvent('NATIVE_PREDICTIVE_BACK', {
+            detail: { type: '\(type)', progress: \(progress), edge: 0, touchX: \(touchX), touchY: \(touchY) }
+        }));
+        """
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    // MARK: - WKScriptMessageHandler
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+
+        switch message.name {
+        case "iosHaptics":
+            let type = body["type"] as? String ?? "click"
+            triggerHaptic(type)
+
+        case "iosTTS":
+            let action = body["action"] as? String ?? ""
+            if action == "speak", let text = body["text"] as? String {
+                speakText(text)
+            } else if action == "stop" {
+                stopSpeaking()
+            }
+
+        case "iosTheme":
+            if let isDark = body["isDark"] as? Bool {
+                isDarkStatusBar = isDark
+                DispatchQueue.main.async { [weak self] in
+                    self?.setNeedsStatusBarAppearanceUpdate()
+                }
+            }
+
+        case "iosApp":
+            if let action = body["action"] as? String, action == "openExternal",
+               let urlStr = body["url"] as? String, let url = URL(string: urlStr.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                DispatchQueue.main.async {
+                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                }
+            }
+
+        case "iosBack":
+            if let enabled = body["enabled"] as? Bool {
+                isInAppBackEnabled = enabled
+                DispatchQueue.main.async { [weak self] in
+                    self?.edgeBackGesture?.isEnabled = enabled
+                }
+            }
+
+        default:
+            break
+        }
+    }
+
+    // MARK: - Apple Taptic Engine
+    private func triggerHaptic(_ type: String) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            switch type {
+            case "tick", "selection":
+                self.selectionFeedback.selectionChanged()
+                self.selectionFeedback.prepare()
+            case "zoom_step":
+                self.lightImpact.impactOccurred(intensity: 0.45)
+                self.lightImpact.prepare()
+            case "zoom_end", "heavy":
+                self.rigidImpact.impactOccurred(intensity: 0.90)
+                self.rigidImpact.prepare()
+            default:
+                self.lightImpact.impactOccurred(intensity: 0.75)
+                self.lightImpact.prepare()
+            }
+        }
+    }
+
+    // MARK: - AVSpeechSynthesizer (Siri / iOS TTS)
+    private func speakText(_ rawText: String) {
+        let cleaned = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {}
+
+        synthesizer.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: cleaned)
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        synthesizer.speak(utterance)
+        notifyTTSState("started")
+    }
+
+    private func stopSpeaking() {
+        synthesizer.stopSpeaking(at: .immediate)
+        notifyTTSState("stopped")
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        notifyTTSState("stopped")
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        notifyTTSState("stopped")
+    }
+
+    private func notifyTTSState(_ state: String) {
+        let js = """
+        window.dispatchEvent(new CustomEvent('NATIVE_TTS_STATE', { detail: { state: '\(state)' } }));
+        window.postMessage({ type: 'NATIVE_TTS_STATE', state: '\(state)' }, '*');
+        var iframes = document.querySelectorAll('iframe');
+        for (var i = 0; i < iframes.length; i++) {
+            try { iframes[i].contentWindow.postMessage({ type: 'NATIVE_TTS_STATE', state: '\(state)' }, '*'); } catch(e) {}
+        }
+        """
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+}

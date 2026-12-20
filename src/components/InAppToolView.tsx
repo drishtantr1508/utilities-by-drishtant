@@ -147,7 +147,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                const appBridge = (window as any).AndroidAppBridge;
+                const appBridge = (window as any).AndroidAppBridge || (window as any).IOSAppBridge;
                 if (appBridge && typeof appBridge.openExternalUrl === 'function') {
                   appBridge.openExternalUrl(targetApp.url);
                 } else {

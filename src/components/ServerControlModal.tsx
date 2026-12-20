@@ -2,24 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Lock, LogOut, RefreshCw, RotateCw, Server, Terminal, X } from 'lucide-react';
 import { BackGestureState } from '../types';
 import { getOpsToken, opsApi, ServiceStatus, setOpsToken, VMMetrics } from '../services/opsApi';
+import { triggerHaptic } from '../utils/haptics';
 
 interface ServerControlModalProps {
   isOpen: boolean;
   backGesture?: BackGestureState | null;
   onClose: () => void;
-}
-
-function triggerHaptic(type: 'click' | 'tick' | 'heavy' = 'click') {
-  try {
-    const b = (window as any).AndroidHapticsBridge;
-    if (b && typeof b[type] === 'function') {
-      b[type]();
-      return;
-    }
-    if (navigator?.vibrate) navigator.vibrate(10);
-  } catch {
-    // ignore
-  }
 }
 
 export const ServerControlModal: React.FC<ServerControlModalProps> = ({ isOpen, backGesture, onClose }) => {

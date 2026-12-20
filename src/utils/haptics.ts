@@ -2,8 +2,8 @@ export type HapticEffectType = 'click' | 'tick' | 'heavy' | 'zoom_step' | 'zoom_
 
 export function triggerHaptic(type: HapticEffectType = 'click') {
   try {
-    // 1. Check Android Native HD Bridge
-    const bridge = (window as any).AndroidHapticsBridge;
+    // 1. Check Native HD Haptics Bridge (Android LRA or iOS Taptic Engine)
+    const bridge = (window as any).AndroidHapticsBridge || (window as any).IOSHapticsBridge;
     if (bridge) {
       if (type === 'zoom_step' && typeof bridge.zoomStep === 'function') {
         bridge.zoomStep();
@@ -59,7 +59,7 @@ export function initGlobalHaptics() {
         const effect = event.data.effect || 'click';
         triggerHaptic(effect as HapticEffectType);
       } else if (event.data?.type === 'TTS_SPEAK' && typeof event.data.text === 'string') {
-        const bridge = (window as any).AndroidTTSBridge;
+        const bridge = (window as any).AndroidTTSBridge || (window as any).IOSTTSBridge;
         if (bridge && typeof bridge.speak === 'function') {
           bridge.speak(event.data.text);
         } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -70,7 +70,7 @@ export function initGlobalHaptics() {
           } catch (err) {}
         }
       } else if (event.data?.type === 'TTS_STOP') {
-        const bridge = (window as any).AndroidTTSBridge;
+        const bridge = (window as any).AndroidTTSBridge || (window as any).IOSTTSBridge;
         if (bridge && typeof bridge.stop === 'function') {
           bridge.stop();
         } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
