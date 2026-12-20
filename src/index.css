@@ -714,16 +714,70 @@ body {
   overflow: hidden;
 }
 
-/* Top Navbar with Safe Area Clearance */
+/* Floating Translucent Auto-Hiding Navbar */
 .tool-navbar {
-  background-color: var(--header-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--color-border);
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
   padding-top: env(safe-area-inset-top, 0px);
-  flex-shrink: 0;
-  z-index: 10;
-  transition: all 0.2s ease;
+  z-index: 20;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+  will-change: transform, opacity;
+}
+
+html.dark-theme .tool-navbar {
+  background: rgba(15, 23, 42, 0.54);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.tool-navbar.is-visible {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tool-navbar.is-hidden {
+  transform: translate3d(0, -110%, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tool-nav-grabber {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: calc(env(safe-area-inset-top, 0px) + 5px) 28px 12px;
+  background: transparent;
+  border: none;
+  z-index: 25;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tool-nav-grabber-pill {
+  width: 40px;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(100, 116, 139, 0.48);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.tool-nav-grabber:hover .tool-nav-grabber-pill,
+.tool-nav-grabber:active .tool-nav-grabber-pill {
+  transform: scaleX(1.18);
+  background: rgba(100, 116, 139, 0.78);
 }
 
 .tool-navbar-inner {
@@ -896,9 +950,12 @@ body {
 
 .tool-frame-layer {
   position: absolute;
-  inset: 0;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  bottom: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - env(safe-area-inset-top, 0px));
   overflow: hidden;
 }
 
