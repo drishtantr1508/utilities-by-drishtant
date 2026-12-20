@@ -56,7 +56,7 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [previewApp, setPreviewApp] = useState<AppItem | null>(null);
   const [serverModalOpen, setServerModalOpen] = useState(false);
-  const [splashPhase, setSplashPhase] = useState<'enter' | 'zoom' | 'done'>('enter');
+  const [splashPhase, setSplashPhase] = useState<'hold' | 'zoom' | 'done'>('hold');
 
   // Tab & In-App WebView state
   const [openTabs, setOpenTabs] = useState<ToolTab[]>([]);
