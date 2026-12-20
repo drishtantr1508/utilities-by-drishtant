@@ -9,6 +9,7 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
     // Pre-warmed Taptic Engine generators for zero-latency tactile feedback
     private let lightImpact = UIImpactFeedbackGenerator(style: .light)
     private let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
+    private let heavyImpact = UIImpactFeedbackGenerator(style: .heavy)
     private let rigidImpact = UIImpactFeedbackGenerator(style: .rigid)
     private let selectionFeedback = UISelectionFeedbackGenerator()
 
@@ -81,6 +82,7 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
     private func prepareHaptics() {
         lightImpact.prepare()
         mediumImpact.prepare()
+        heavyImpact.prepare()
         rigidImpact.prepare()
         selectionFeedback.prepare()
     }
@@ -89,8 +91,11 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
         guard !hasConfiguredWebView, let webView = self.webView else { return }
         hasConfiguredWebView = true
 
-        // True edge-to-edge under notch / Dynamic Island / home indicator & no rubber-band bounce
+        // True edge-to-edge under notch / Dynamic Island / home indicator, no rubber-band bounce, and no accidental page zoom
         webView.scrollView.bounces = false
+        webView.scrollView.bouncesZoom = false
+        webView.scrollView.minimumZoomScale = 1.0
+        webView.scrollView.maximumZoomScale = 1.0
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.allowsBackForwardNavigationGestures = false
 
@@ -101,7 +106,8 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
             contentController.add(self, name: name)
         }
 
-        let userScript = WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        // Inject into all frames (including tool iframes) so haptics work directly without cross-origin hops
+        let userScript = WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         contentController.addUserScript(userScript)
         webView.evaluateJavaScript(bridgeScript, completionHandler: nil)
     }
@@ -210,17 +216,21 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
             guard let self = self else { return }
             switch type {
             case "tick", "selection":
-                self.selectionFeedback.selectionChanged()
-                self.selectionFeedback.prepare()
+                self.rigidImpact.prepare()
+                self.rigidImpact.impactOccurred(intensity: 0.65)
+                self.rigidImpact.prepare()
             case "zoom_step":
-                self.lightImpact.impactOccurred(intensity: 0.45)
+                self.lightImpact.prepare()
+                self.lightImpact.impactOccurred(intensity: 0.80)
                 self.lightImpact.prepare()
             case "zoom_end", "heavy":
-                self.rigidImpact.impactOccurred(intensity: 0.90)
-                self.rigidImpact.prepare()
+                self.heavyImpact.prepare()
+                self.heavyImpact.impactOccurred(intensity: 1.0)
+                self.heavyImpact.prepare()
             default:
-                self.lightImpact.impactOccurred(intensity: 0.75)
-                self.lightImpact.prepare()
+                self.mediumImpact.prepare()
+                self.mediumImpact.impactOccurred(intensity: 1.0)
+                self.mediumImpact.prepare()
             }
         }
     }
