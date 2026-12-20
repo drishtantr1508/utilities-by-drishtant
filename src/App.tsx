@@ -6,6 +6,7 @@ import { AppCard } from './components/AppCard';
 import { PreviewModal } from './components/PreviewModal';
 import { ServerControlModal } from './components/ServerControlModal';
 import { InAppToolView, ToolTab } from './components/InAppToolView';
+import { SplashScreen } from './components/SplashScreen';
 import { Search } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -55,6 +56,7 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [previewApp, setPreviewApp] = useState<AppItem | null>(null);
   const [serverModalOpen, setServerModalOpen] = useState(false);
+  const [splashPhase, setSplashPhase] = useState<'enter' | 'zoom' | 'done'>('enter');
 
   // Tab & In-App WebView state
   const [openTabs, setOpenTabs] = useState<ToolTab[]>([]);
@@ -318,7 +320,12 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="site-wrapper" style={mainStyle}>
+    <>
+      <SplashScreen onPhaseChange={setSplashPhase} />
+      <div
+        className={`site-wrapper ${splashPhase === 'zoom' ? 'splash-app-reveal' : ''}`}
+        style={mainStyle}
+      >
       <Navbar
         themeMode={themeMode}
         isEffectiveDark={isEffectiveDark}
@@ -446,7 +453,8 @@ export const App: React.FC = () => {
         backGesture={backGesture}
         onClose={() => setServerModalOpen(false)}
       />
-    </div>
+      </div>
+    </>
   );
 };
 
