@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { AppItem, BackGestureState } from '../types';
 import { 
   ArrowLeft, 
@@ -35,25 +35,6 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
   onReloadTab,
   onReturnHome,
 }) => {
-  const [isNavVisible, setIsNavVisible] = useState(true);
-
-  useEffect(() => {
-    setIsNavVisible(true);
-  }, [activeTabId]);
-
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.data?.type !== 'UTILITIES_SCROLL') return;
-      if (event.data.atTop || event.data.direction === 'up') {
-        setIsNavVisible(true);
-      } else if (event.data.direction === 'down') {
-        setIsNavVisible(false);
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
-
   if (tabs.length === 0) return null;
 
   const currentTab = tabs.find((t) => t.app.id === activeTabId);
@@ -99,11 +80,11 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 
   return (
     <div
-      className={`in-app-tool-wrapper ${isNavVisible ? 'nav-visible' : 'nav-hidden'}`}
+      className="in-app-tool-wrapper"
       style={wrapperStyle}
     >
-      {/* Floating Translucent Glass Top Navigation Bar (Collapses on Scroll) */}
-      <header className={`tool-navbar ${isNavVisible ? 'is-visible' : 'is-hidden'}`}>
+      {/* Sleek Top Navigation Bar */}
+      <header className="tool-navbar">
         <div className="tool-navbar-inner">
           {/* Home / Back Action */}
           <button

@@ -714,37 +714,16 @@ body {
   overflow: hidden;
 }
 
-/* Floating Translucent Scroll-Collapsing Navbar */
+/* Top Navbar with Safe Area Clearance */
 .tool-navbar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  background: rgba(248, 249, 250, 0.72);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  background-color: var(--header-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--color-border);
   padding-top: env(safe-area-inset-top, 0px);
-  z-index: 20;
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.30s ease;
-  will-change: transform, opacity;
-}
-
-[data-theme='dark'] .tool-navbar {
-  background: rgba(9, 10, 12, 0.72);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.tool-navbar.is-visible {
-  transform: translate3d(0, 0, 0);
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.tool-navbar.is-hidden {
-  transform: translate3d(0, -100%, 0);
-  opacity: 0;
-  pointer-events: none;
+  flex-shrink: 0;
+  z-index: 10;
+  transition: all 0.2s ease;
 }
 
 .tool-navbar-inner {
@@ -917,20 +896,10 @@ body {
 
 .tool-frame-layer {
   position: absolute;
-  top: env(safe-area-inset-top, 0px);
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   width: 100%;
-  height: calc(100% - env(safe-area-inset-top, 0px));
+  height: 100%;
   overflow: hidden;
-  transform: translate3d(0, 53px, 0);
-  will-change: transform;
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.in-app-tool-wrapper.nav-hidden .tool-frame-layer {
-  transform: translate3d(0, 0, 0);
 }
 
 .tool-webview-iframe {
