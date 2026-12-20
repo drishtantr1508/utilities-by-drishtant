@@ -99,7 +99,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 
   return (
     <div
-      className="in-app-tool-wrapper"
+      className={`in-app-tool-wrapper ${isNavVisible ? 'nav-visible' : 'nav-hidden'}`}
       style={wrapperStyle}
     >
       {/* Floating Translucent Glass Top Navigation Bar (Collapses on Scroll) */}

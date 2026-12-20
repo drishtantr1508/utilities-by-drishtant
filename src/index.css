@@ -917,13 +917,19 @@ body {
 
 .tool-frame-layer {
   position: absolute;
-  top: env(safe-area-inset-top, 0px);
+  top: calc(env(safe-area-inset-top, 0px) + 53px);
   left: 0;
   right: 0;
   bottom: 0;
   width: 100%;
-  height: calc(100% - env(safe-area-inset-top, 0px));
+  height: calc(100% - env(safe-area-inset-top, 0px) - 53px);
   overflow: hidden;
+  transition: top 0.30s cubic-bezier(0.22, 1, 0.36, 1), height 0.30s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.in-app-tool-wrapper.nav-hidden .tool-frame-layer {
+  top: env(safe-area-inset-top, 0px);
+  height: calc(100% - env(safe-area-inset-top, 0px));
 }
 
 .tool-webview-iframe {
