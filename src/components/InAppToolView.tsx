@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppItem, BackGestureState } from '../types';
-import { triggerHaptic } from '../utils/haptics';
 import { 
   ArrowLeft, 
   X, 
@@ -37,36 +36,23 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
   onReturnHome,
 }) => {
   const [isNavVisible, setIsNavVisible] = useState(true);
-  const hideTimerRef = useRef<number | null>(null);
-  const touchStartYRef = useRef<number | null>(null);
-
-  const clearHideTimer = useCallback(() => {
-    if (hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleHide = useCallback((delayMs = 2200) => {
-    clearHideTimer();
-    hideTimerRef.current = window.setTimeout(() => {
-      setIsNavVisible(false);
-    }, delayMs);
-  }, [clearHideTimer]);
-
-  const revealNav = useCallback(() => {
-    setIsNavVisible(true);
-    scheduleHide(2600);
-  }, [scheduleHide]);
 
   useEffect(() => {
-    if (tabs.length > 0 && activeTabId !== 'home') {
-      revealNav();
-    } else {
-      clearHideTimer();
-    }
-    return clearHideTimer;
-  }, [activeTabId, tabs.length, revealNav, clearHideTimer]);
+    setIsNavVisible(true);
+  }, [activeTabId]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'UTILITIES_SCROLL') return;
+      if (event.data.atTop || event.data.direction === 'up') {
+        setIsNavVisible(true);
+      } else if (event.data.direction === 'down') {
+        setIsNavVisible(false);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
 
   if (tabs.length === 0) return null;
 
@@ -116,14 +102,8 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
       className="in-app-tool-wrapper"
       style={wrapperStyle}
     >
-      {/* Floating Translucent Glass Top Navigation Bar (Auto-Hiding) */}
-      <header
-        className={`tool-navbar ${isNavVisible ? 'is-visible' : 'is-hidden'}`}
-        onMouseEnter={clearHideTimer}
-        onMouseLeave={() => scheduleHide(1600)}
-        onTouchStart={clearHideTimer}
-        onTouchEnd={() => scheduleHide(2400)}
-      >
+      {/* Floating Translucent Glass Top Navigation Bar (Collapses on Scroll) */}
+      <header className={`tool-navbar ${isNavVisible ? 'is-visible' : 'is-hidden'}`}>
         <div className="tool-navbar-inner">
           {/* Home / Back Action */}
           <button
@@ -208,34 +188,6 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
           </div>
         </div>
       </header>
-
-      {/* Subtle Top Pill Handle to Reveal Floating Nav */}
-      {!isNavVisible && (
-        <button
-          type="button"
-          className="tool-nav-grabber"
-          aria-label="Show navigation bar"
-          onClick={() => {
-            triggerHaptic('tick');
-            revealNav();
-          }}
-          onMouseEnter={revealNav}
-          onTouchStart={(e) => {
-            touchStartYRef.current = e.touches[0]?.clientY ?? null;
-          }}
-          onTouchMove={(e) => {
-            const startY = touchStartYRef.current;
-            const curY = e.touches[0]?.clientY ?? null;
-            if (startY !== null && curY !== null && curY - startY > 10) {
-              touchStartYRef.current = null;
-              triggerHaptic('tick');
-              revealNav();
-            }
-          }}
-        >
-          <span className="tool-nav-grabber-pill" />
-        </button>
-      )}
 
       {/* Edge-to-Edge Frames Canvas */}
       <main className="tool-frames-canvas">
