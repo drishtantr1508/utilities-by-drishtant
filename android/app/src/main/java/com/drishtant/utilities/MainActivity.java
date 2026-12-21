@@ -554,6 +554,11 @@ public class MainActivity extends BridgeActivity {
 
         // 1. Enable Edge-to-Edge: content flows seamlessly under status bar & gesture navigation bar
         WindowCompat.setDecorFitsSystemWindows(window, false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.view.WindowManager.LayoutParams lp = window.getAttributes();
+            lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            window.setAttributes(lp);
+        }
 
         // 2. Make system bars transparent
         window.setStatusBarColor(Color.TRANSPARENT);
