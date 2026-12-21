@@ -61,6 +61,7 @@ export const App: React.FC = () => {
   // Tab & In-App WebView state
   const [openTabs, setOpenTabs] = useState<ToolTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('home');
+  const [backInterceptTabs, setBackInterceptTabs] = useState<Record<string, boolean>>({});
 
   // Linear Navigation History Stack (avoids recursive loops between tools)
   const [navHistory, setNavHistory] = useState<string[]>(['home']);
@@ -125,11 +126,41 @@ export const App: React.FC = () => {
     }
   }, [serverModalOpen, previewApp, activeTabId, navHistory]);
 
+  // Listen for in-app iframe back-interception requests (e.g. PhotoViewer or StoryViewer open)
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'UTILITIES_BACK_INTERCEPT' && activeTabId !== 'home') {
+        const active = Boolean(event.data.active);
+        setBackInterceptTabs((prev) => ({ ...prev, [activeTabId]: active }));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [activeTabId]);
+
   // Listen for native Android 14+ Predictive Back Gesture events from MainActivity
   useEffect(() => {
     const handleNativePredictiveBack = (e: any) => {
       const detail = e.detail;
       if (!detail) return;
+
+      const isInterceptedByTool =
+        !serverModalOpen && !previewApp && activeTabId !== 'home' && Boolean(backInterceptTabs[activeTabId]);
+
+      if (isInterceptedByTool) {
+        if (detail.type === 'INVOKED') {
+          const iframe = document.querySelector(
+            `.tool-frame-layer[data-app-id="${activeTabId}"] iframe`
+          ) as HTMLIFrameElement | null;
+          try {
+            iframe?.contentWindow?.postMessage({ type: 'UTILITIES_BACK_PRESS' }, '*');
+          } catch {}
+        }
+        if (detail.type === 'INVOKED' || detail.type === 'CANCELLED') {
+          setBackGesture(null);
+        }
+        return;
+      }
 
       if (detail.type === 'START') {
         const dest = serverModalOpen
@@ -184,7 +215,7 @@ export const App: React.FC = () => {
     return () => {
       window.removeEventListener('NATIVE_PREDICTIVE_BACK', handleNativePredictiveBack);
     };
-  }, [serverModalOpen, previewApp, navHistory, activeTabId, navigateBack]);
+  }, [serverModalOpen, previewApp, navHistory, activeTabId, backInterceptTabs, navigateBack]);
 
   const cycleTheme = () => {
     setThemeMode((prev) => {
@@ -229,6 +260,11 @@ export const App: React.FC = () => {
   };
 
   const handleCloseTab = (appId: string) => {
+    setBackInterceptTabs((prev) => {
+      const next = { ...prev };
+      delete next[appId];
+      return next;
+    });
     setOpenTabs((prev) => prev.filter((t) => t.app.id !== appId));
     setNavHistory((prev) => {
       const remainingHistory = prev.filter((id) => id !== appId);
@@ -242,6 +278,7 @@ export const App: React.FC = () => {
   };
 
   const handleReloadTab = (appId: string) => {
+    setBackInterceptTabs((prev) => ({ ...prev, [appId]: false }));
     setOpenTabs((prev) =>
       prev.map((t) => (t.app.id === appId ? { ...t, iframeKey: t.iframeKey + 1 } : t))
     );
