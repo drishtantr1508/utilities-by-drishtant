@@ -568,6 +568,7 @@ public class MainActivity extends BridgeActivity {
         // 4. Adapt icon colors for status and navigation bars according to system dark/light theme
         int nightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         boolean isDark = nightMode == Configuration.UI_MODE_NIGHT_YES;
+        window.getDecorView().setBackgroundColor(isDark ? Color.BLACK : Color.WHITE);
         applySystemBarTheme(isDark);
     }
 
