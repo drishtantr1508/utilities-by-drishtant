@@ -35,21 +35,20 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
   onReloadTab,
   onReturnHome,
 }) => {
-  const [isToolFullscreen, setIsToolFullscreen] = useState(false);
-
-  useEffect(() => {
-    setIsToolFullscreen(false);
-  }, [activeTabId]);
+  const [fullscreenTabs, setFullscreenTabs] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'UTILITIES_FULLSCREEN') {
-        setIsToolFullscreen(Boolean(event.data.active));
+      if (event.data?.type === 'UTILITIES_FULLSCREEN' && activeTabId !== 'home') {
+        const active = Boolean(event.data.active);
+        setFullscreenTabs((prev) => ({ ...prev, [activeTabId]: active }));
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, []);
+  }, [activeTabId]);
+
+  const isToolFullscreen = activeTabId !== 'home' && Boolean(fullscreenTabs[activeTabId]);
 
   if (tabs.length === 0) return null;
 
@@ -154,7 +153,10 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
           {/* Quick Toolbar */}
           <div className="tool-actions">
             <button
-              onClick={() => onReloadTab(targetApp.id)}
+              onClick={() => {
+                setFullscreenTabs((prev) => ({ ...prev, [targetApp.id]: false }));
+                onReloadTab(targetApp.id);
+              }}
               className="tool-nav-btn tool-action-btn"
               title="Reload Tool"
             >
@@ -176,7 +178,14 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
               <ExternalLink size={14} />
             </button>
             <button
-              onClick={() => onCloseTab(targetApp.id)}
+              onClick={() => {
+                setFullscreenTabs((prev) => {
+                  const next = { ...prev };
+                  delete next[targetApp.id];
+                  return next;
+                });
+                onCloseTab(targetApp.id);
+              }}
               className="tool-nav-btn tool-close-btn"
               title="Close Tool"
             >
