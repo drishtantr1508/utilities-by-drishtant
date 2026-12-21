@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppItem, BackGestureState } from '../types';
 import { 
   ArrowLeft, 
@@ -35,6 +35,22 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
   onReloadTab,
   onReturnHome,
 }) => {
+  const [isToolFullscreen, setIsToolFullscreen] = useState(false);
+
+  useEffect(() => {
+    setIsToolFullscreen(false);
+  }, [activeTabId]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'UTILITIES_FULLSCREEN') {
+        setIsToolFullscreen(Boolean(event.data.active));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
   if (tabs.length === 0) return null;
 
   const currentTab = tabs.find((t) => t.app.id === activeTabId);
@@ -80,7 +96,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 
   return (
     <div
-      className="in-app-tool-wrapper"
+      className={`in-app-tool-wrapper ${isToolFullscreen ? 'is-tool-fullscreen' : ''}`}
       style={wrapperStyle}
     >
       {/* Sleek Top Navigation Bar */}
