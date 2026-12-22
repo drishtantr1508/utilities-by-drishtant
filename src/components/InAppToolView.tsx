@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import { AppItem, BackGestureState } from '../types';
 import { 
   ArrowLeft, 
@@ -37,6 +39,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 }) => {
   const [fullscreenTabs, setFullscreenTabs] = useState<Record<string, boolean>>({});
   const [scrollCollapsedTabs, setScrollCollapsedTabs] = useState<Record<string, boolean>>({});
+  const [statusBarTabs, setStatusBarTabs] = useState<Record<string, { color?: string; isDark?: boolean }>>({});
   const navbarRef = useRef<HTMLElement | null>(null);
 
   const isToolFullscreen = activeTabId !== 'home' && Boolean(fullscreenTabs[activeTabId]);
@@ -82,15 +85,35 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
         );
       } else if (event.data?.type === 'UTILITIES_TOPBAR_SYNC') {
         sendEnvToIframe(activeTabId, isScrollCollapsed, isToolFullscreen);
+      } else if (event.data?.type === 'UTILITIES_STATUSBAR') {
+        const color = typeof event.data.color === 'string' ? event.data.color : undefined;
+        const isDark = typeof event.data.isDark === 'boolean' ? event.data.isDark : undefined;
+        setStatusBarTabs((prev) => ({ ...prev, [activeTabId]: { color, isDark } }));
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [activeTabId, isScrollCollapsed, isToolFullscreen, sendEnvToIframe]);
 
+  // Sync native Android/iOS status bar icon contrast with active embedded app theme
+  useEffect(() => {
+    if (activeTabId === 'home') return;
+    const tabTheme = statusBarTabs[activeTabId];
+    if (tabTheme?.isDark === undefined) return;
+    if (Capacitor.isNativePlatform()) {
+      StatusBar.setStyle({ style: tabTheme.isDark ? Style.Dark : Style.Light }).catch(() => {});
+      const themeBridge = (window as any).AndroidThemeBridge || (window as any).IOSThemeBridge;
+      if (themeBridge && typeof themeBridge.setSystemBarTheme === 'function') {
+        themeBridge.setSystemBarTheme(tabTheme.isDark);
+      }
+    }
+  }, [activeTabId, statusBarTabs]);
+
   useEffect(() => {
     sendEnvToIframe(activeTabId, isScrollCollapsed, isToolFullscreen);
   }, [activeTabId, isScrollCollapsed, isToolFullscreen, sendEnvToIframe]);
+
+  const activeStatusBarTheme = activeTabId !== 'home' ? statusBarTabs[activeTabId] : undefined;
 
   if (tabs.length === 0) return null;
 
@@ -140,8 +163,18 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
       className={`in-app-tool-wrapper ${isToolFullscreen ? 'is-tool-fullscreen' : ''} ${isScrollCollapsed ? 'is-navbar-collapsed' : ''}`}
       style={wrapperStyle}
     >
-      {/* Blurred Status-Bar Gradient Scrim (reflects scrolling content behind safe area) */}
-      <div className="tool-statusbar-scrim" aria-hidden="true" />
+      {/* Blurred Status-Bar Gradient Scrim (reflects scrolling content & active app theme) */}
+      <div
+        className="tool-statusbar-scrim"
+        style={
+          activeStatusBarTheme?.color
+            ? {
+                background: `linear-gradient(to bottom, ${activeStatusBarTheme.color} 0%, transparent 100%)`,
+              }
+            : undefined
+        }
+        aria-hidden="true"
+      />
 
       {/* Sleek Top Navigation Bar */}
       <header ref={navbarRef} className="tool-navbar">
