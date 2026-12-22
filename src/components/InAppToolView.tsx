@@ -70,8 +70,10 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
     ) as HTMLIFrameElement | null;
     if (!iframe?.contentWindow) return;
 
-    const navbarHeight = navbarRef.current?.offsetHeight || 0;
-    const offset = isScrollCollapsed || isToolFullscreen ? 0 : navbarHeight;
+    const navbarEl = navbarRef.current;
+    const navbarHeight = navbarEl?.offsetHeight || 0;
+    const safeTop = navbarEl ? parseFloat(getComputedStyle(navbarEl).paddingTop) || 0 : 0;
+    const offset = isToolFullscreen ? 0 : isScrollCollapsed ? safeTop : navbarHeight;
     iframe.contentWindow.postMessage({ type: 'UTILITIES_NAVBAR_OFFSET', offset }, '*');
   }, [activeTabId, isTopbarOverlay, isScrollCollapsed, isToolFullscreen]);
 
