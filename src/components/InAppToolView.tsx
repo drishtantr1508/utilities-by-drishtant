@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppItem, BackGestureState } from '../types';
 import { 
   ArrowLeft, 
@@ -37,8 +37,37 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 }) => {
   const [fullscreenTabs, setFullscreenTabs] = useState<Record<string, boolean>>({});
   const [scrollCollapsedTabs, setScrollCollapsedTabs] = useState<Record<string, boolean>>({});
-  const canvasRef = useRef<HTMLElement | null>(null);
-  const prevCollapsedRef = useRef<boolean>(false);
+  const navbarRef = useRef<HTMLElement | null>(null);
+
+  const isToolFullscreen = activeTabId !== 'home' && Boolean(fullscreenTabs[activeTabId]);
+  const isScrollCollapsed = activeTabId !== 'home' && Boolean(scrollCollapsedTabs[activeTabId]);
+
+  const sendEnvToIframe = useCallback(
+    (tabId: string, collapsed: boolean, fullscreen: boolean) => {
+      if (tabId === 'home') return;
+      const iframe = document.querySelector(
+        `.tool-frame-layer[data-app-id="${tabId}"] iframe`
+      ) as HTMLIFrameElement | null;
+      if (!iframe?.contentWindow) return;
+
+      const navbarEl = navbarRef.current;
+      const navbarHeight = navbarEl?.offsetHeight || 0;
+      const safeTop = navbarEl ? parseFloat(getComputedStyle(navbarEl).paddingTop) || 0 : 0;
+      const barHeight = Math.max(0, navbarHeight - safeTop);
+
+      iframe.contentWindow.postMessage(
+        {
+          type: 'UTILITIES_ENV',
+          safeTop,
+          barHeight,
+          collapsed: collapsed || fullscreen,
+          fullscreen,
+        },
+        '*'
+      );
+    },
+    []
+  );
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -51,56 +80,17 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
         setScrollCollapsedTabs((prev) =>
           prev[activeTabId] === shouldCollapse ? prev : { ...prev, [activeTabId]: shouldCollapse }
         );
+      } else if (event.data?.type === 'UTILITIES_TOPBAR_SYNC') {
+        sendEnvToIframe(activeTabId, isScrollCollapsed, isToolFullscreen);
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [activeTabId]);
+  }, [activeTabId, isScrollCollapsed, isToolFullscreen, sendEnvToIframe]);
 
-  const isToolFullscreen = activeTabId !== 'home' && Boolean(fullscreenTabs[activeTabId]);
-  const isScrollCollapsed = activeTabId !== 'home' && Boolean(scrollCollapsedTabs[activeTabId]);
-
-  // Smoothly glide canvas via GPU translate3d without per-frame iframe resizing
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || isToolFullscreen) {
-      prevCollapsedRef.current = isScrollCollapsed;
-      return;
-    }
-
-    const wasCollapsed = prevCollapsedRef.current;
-    prevCollapsedRef.current = isScrollCollapsed;
-    if (wasCollapsed === isScrollCollapsed) return;
-
-    let timer: ReturnType<typeof setTimeout>;
-    if (isScrollCollapsed) {
-      // Expanding canvas upward: start inverted by +53px, then glide to 0
-      canvas.style.transition = 'none';
-      canvas.style.transform = 'translate3d(0, 53px, 0)';
-      void canvas.offsetHeight;
-      canvas.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
-      canvas.style.transform = 'translate3d(0, 0, 0)';
-    } else {
-      // Restoring navbar: keep full-height during slide down, then settle below navbar
-      canvas.style.top = 'env(safe-area-inset-top, 0px)';
-      canvas.style.transition = 'none';
-      canvas.style.transform = 'translate3d(0, 0, 0)';
-      void canvas.offsetHeight;
-      canvas.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
-      canvas.style.transform = 'translate3d(0, 53px, 0)';
-      timer = setTimeout(() => {
-        if (canvasRef.current) {
-          canvasRef.current.style.transition = 'none';
-          canvasRef.current.style.transform = '';
-          canvasRef.current.style.top = '';
-        }
-      }, 230);
-    }
-
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [isScrollCollapsed, isToolFullscreen]);
+  useEffect(() => {
+    sendEnvToIframe(activeTabId, isScrollCollapsed, isToolFullscreen);
+  }, [activeTabId, isScrollCollapsed, isToolFullscreen, sendEnvToIframe]);
 
   if (tabs.length === 0) return null;
 
@@ -150,8 +140,11 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
       className={`in-app-tool-wrapper ${isToolFullscreen ? 'is-tool-fullscreen' : ''} ${isScrollCollapsed ? 'is-navbar-collapsed' : ''}`}
       style={wrapperStyle}
     >
+      {/* Blurred Status-Bar Gradient Scrim (reflects scrolling content behind safe area) */}
+      <div className="tool-statusbar-scrim" aria-hidden="true" />
+
       {/* Sleek Top Navigation Bar */}
-      <header className="tool-navbar">
+      <header ref={navbarRef} className="tool-navbar">
         <div className="tool-navbar-inner">
           {/* Home / Back Action */}
           <button
@@ -249,7 +242,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
       </header>
 
       {/* Edge-to-Edge Frames Canvas */}
-      <main ref={canvasRef} className="tool-frames-canvas">
+      <main className="tool-frames-canvas">
         {tabs.map((tab) => {
           const isCurrentActive = activeTabId === tab.app.id;
           const isDestination = isGestureActive && backGesture?.destinationTabId === tab.app.id;
@@ -299,6 +292,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
                 src={frameUrl}
                 title={tab.app.title}
                 className="tool-webview-iframe"
+                onLoad={() => sendEnvToIframe(tab.app.id, isScrollCollapsed, isToolFullscreen)}
                 style={{
                   pointerEvents: isGestureActive ? 'none' : 'auto',
                 }}
