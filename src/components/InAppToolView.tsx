@@ -36,12 +36,19 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
   onReturnHome,
 }) => {
   const [fullscreenTabs, setFullscreenTabs] = useState<Record<string, boolean>>({});
+  const [scrollCollapsedTabs, setScrollCollapsedTabs] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'UTILITIES_FULLSCREEN' && activeTabId !== 'home') {
+      if (activeTabId === 'home') return;
+      if (event.data?.type === 'UTILITIES_FULLSCREEN') {
         const active = Boolean(event.data.active);
         setFullscreenTabs((prev) => ({ ...prev, [activeTabId]: active }));
+      } else if (event.data?.type === 'UTILITIES_SCROLL') {
+        const shouldCollapse = event.data.direction === 'down' && !event.data.atTop;
+        setScrollCollapsedTabs((prev) =>
+          prev[activeTabId] === shouldCollapse ? prev : { ...prev, [activeTabId]: shouldCollapse }
+        );
       }
     };
     window.addEventListener('message', onMessage);
@@ -49,6 +56,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
   }, [activeTabId]);
 
   const isToolFullscreen = activeTabId !== 'home' && Boolean(fullscreenTabs[activeTabId]);
+  const isScrollCollapsed = activeTabId !== 'home' && Boolean(scrollCollapsedTabs[activeTabId]);
 
   if (tabs.length === 0) return null;
 
@@ -95,7 +103,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 
   return (
     <div
-      className={`in-app-tool-wrapper ${isToolFullscreen ? 'is-tool-fullscreen' : ''}`}
+      className={`in-app-tool-wrapper ${isToolFullscreen ? 'is-tool-fullscreen' : ''} ${isScrollCollapsed ? 'is-navbar-collapsed' : ''}`}
       style={wrapperStyle}
     >
       {/* Sleek Top Navigation Bar */}
@@ -155,6 +163,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
             <button
               onClick={() => {
                 setFullscreenTabs((prev) => ({ ...prev, [targetApp.id]: false }));
+                setScrollCollapsedTabs((prev) => ({ ...prev, [targetApp.id]: false }));
                 onReloadTab(targetApp.id);
               }}
               className="tool-nav-btn tool-action-btn"
