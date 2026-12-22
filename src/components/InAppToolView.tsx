@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppItem, BackGestureState } from '../types';
 import { 
   ArrowLeft, 
@@ -37,6 +37,8 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 }) => {
   const [fullscreenTabs, setFullscreenTabs] = useState<Record<string, boolean>>({});
   const [scrollCollapsedTabs, setScrollCollapsedTabs] = useState<Record<string, boolean>>({});
+  const [syncedTabs, setSyncedTabs] = useState<Record<string, boolean>>({});
+  const navbarRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -49,6 +51,8 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
         setScrollCollapsedTabs((prev) =>
           prev[activeTabId] === shouldCollapse ? prev : { ...prev, [activeTabId]: shouldCollapse }
         );
+      } else if (event.data?.type === 'UTILITIES_TOPBAR_SYNC') {
+        setSyncedTabs((prev) => (prev[activeTabId] ? prev : { ...prev, [activeTabId]: true }));
       }
     };
     window.addEventListener('message', onMessage);
@@ -57,6 +61,19 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 
   const isToolFullscreen = activeTabId !== 'home' && Boolean(fullscreenTabs[activeTabId]);
   const isScrollCollapsed = activeTabId !== 'home' && Boolean(scrollCollapsedTabs[activeTabId]);
+  const isTopbarOverlay = activeTabId !== 'home' && Boolean(syncedTabs[activeTabId]);
+
+  useEffect(() => {
+    if (!isTopbarOverlay || activeTabId === 'home') return;
+    const iframe = document.querySelector(
+      `.tool-frame-layer[data-app-id="${activeTabId}"] iframe`
+    ) as HTMLIFrameElement | null;
+    if (!iframe?.contentWindow) return;
+
+    const navbarHeight = navbarRef.current?.offsetHeight || 0;
+    const offset = isScrollCollapsed || isToolFullscreen ? 0 : navbarHeight;
+    iframe.contentWindow.postMessage({ type: 'UTILITIES_NAVBAR_OFFSET', offset }, '*');
+  }, [activeTabId, isTopbarOverlay, isScrollCollapsed, isToolFullscreen]);
 
   if (tabs.length === 0) return null;
 
@@ -103,11 +120,11 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 
   return (
     <div
-      className={`in-app-tool-wrapper ${isToolFullscreen ? 'is-tool-fullscreen' : ''} ${isScrollCollapsed ? 'is-navbar-collapsed' : ''}`}
+      className={`in-app-tool-wrapper ${isTopbarOverlay ? 'is-topbar-overlay' : ''} ${isToolFullscreen ? 'is-tool-fullscreen' : ''} ${isScrollCollapsed ? 'is-navbar-collapsed' : ''}`}
       style={wrapperStyle}
     >
       {/* Sleek Top Navigation Bar */}
-      <header className="tool-navbar">
+      <header ref={navbarRef} className="tool-navbar">
         <div className="tool-navbar-inner">
           {/* Home / Back Action */}
           <button

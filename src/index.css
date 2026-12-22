@@ -721,18 +721,30 @@ body {
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--color-border);
   padding-top: env(safe-area-inset-top, 0px);
-  margin-top: 0;
   flex-shrink: 0;
   z-index: 10;
+  transform: translate3d(0, 0, 0);
   transition:
-    margin-top 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.20s ease;
-  will-change: margin-top, opacity;
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+  will-change: transform, opacity;
+}
+
+/* When embedded app supports topbar offset sync, overlay navbar so iframe never resizes */
+.in-app-tool-wrapper.is-topbar-overlay .tool-navbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
 }
 
 .in-app-tool-wrapper.is-navbar-collapsed .tool-navbar,
 .in-app-tool-wrapper.is-tool-fullscreen .tool-navbar {
-  margin-top: calc(-53px - env(safe-area-inset-top, 0px));
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: translate3d(0, -100%, 0);
   opacity: 0;
   pointer-events: none;
 }
