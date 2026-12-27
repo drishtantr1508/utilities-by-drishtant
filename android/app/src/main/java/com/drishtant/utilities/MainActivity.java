@@ -35,7 +35,12 @@ import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import android.content.ContentValues;
 import android.content.SharedPreferences;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.widget.Toast;
+import java.io.OutputStream;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -443,6 +448,43 @@ public class MainActivity extends BridgeActivity {
                     });
                 }
             }, "AndroidBackBridge");
+
+            // Native File Download Bridge (saves directly to Android Downloads via MediaStore)
+            bridge.getWebView().addJavascriptInterface(new Object() {
+                @JavascriptInterface
+                public void saveFile(String filename, String mimeType, String base64) {
+                    if (base64 == null || base64.isEmpty()) return;
+                    new Thread(() -> {
+                        try {
+                            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                            String safeName = (filename != null && !filename.isEmpty()) ? filename : "photograph.jpg";
+                            String safeMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "image/jpeg";
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                ContentValues values = new ContentValues();
+                                values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                                values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/VisualArchive");
+                                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                                if (uri != null) {
+                                    try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                                        if (os != null) os.write(bytes);
+                                    }
+                                }
+                            } else {
+                                java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                                if (!dir.exists()) dir.mkdirs();
+                                java.io.File outFile = new java.io.File(dir, safeName);
+                                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                                    fos.write(bytes);
+                                }
+                            }
+                            runOnUiThread(() -> Toast.makeText(MainActivity.this, "Saved to Downloads: " + safeName, Toast.LENGTH_SHORT).show());
+                        } catch (Exception e) {
+                            runOnUiThread(() -> Toast.makeText(MainActivity.this, "Download failed", Toast.LENGTH_SHORT).show());
+                        }
+                    }).start();
+                }
+            }, "NativeDownloadBridge");
 
             // Biometric + Hardware Keystore Vault Bridge (supports both Fingerprint & Face Unlock)
             bridge.getWebView().addJavascriptInterface(new Object() {

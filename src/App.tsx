@@ -144,6 +144,15 @@ export const App: React.FC = () => {
         return;
       }
 
+      if (event.data?.type === 'UTILITIES_DOWNLOAD') {
+        const { filename, mimeType, base64 } = event.data;
+        const dlBridge = (window as any).NativeDownloadBridge;
+        if (dlBridge && typeof dlBridge.saveFile === 'function' && base64) {
+          dlBridge.saveFile(String(filename || 'photograph.jpg'), String(mimeType || 'image/jpeg'), String(base64));
+        }
+        return;
+      }
+
       if (event.data?.type === 'UTILITIES_BIOMETRIC') {
         const { requestId, action, key, email, password, reason } = event.data;
         const reply = (payload: Record<string, unknown>) => {

@@ -203,6 +203,17 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
                 openExternalUrl: function(url) { window.webkit.messageHandlers.iosApp.postMessage({ action: 'openExternal', url: url || '' }); }
             };
 
+            window.NativeDownloadBridge = {
+                saveFile: function(filename, mimeType, base64) {
+                    window.webkit.messageHandlers.iosApp.postMessage({
+                        action: 'downloadFile',
+                        filename: String(filename || 'photograph.jpg'),
+                        mimeType: String(mimeType || 'image/jpeg'),
+                        base64: String(base64 || '')
+                    });
+                }
+            };
+
             window.IOSBackBridge = {
                 setBackEnabled: function(enabled) { window.webkit.messageHandlers.iosBack.postMessage({ enabled: !!enabled }); }
             };
@@ -426,10 +437,30 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
             }
 
         case "iosApp":
-            if let action = body["action"] as? String, action == "openExternal",
-               let urlStr = body["url"] as? String, let url = URL(string: urlStr.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                DispatchQueue.main.async {
-                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            if let action = body["action"] as? String {
+                if action == "openExternal",
+                   let urlStr = body["url"] as? String,
+                   let url = URL(string: urlStr.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                    DispatchQueue.main.async {
+                        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                    }
+                } else if action == "downloadFile",
+                          let filename = body["filename"] as? String,
+                          let b64 = body["base64"] as? String,
+                          let data = Data(base64Encoded: b64) {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self = self else { return }
+                        let tmpUrl = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+                        do {
+                            try data.write(to: tmpUrl)
+                            let ac = UIActivityViewController(activityItems: [tmpUrl], applicationActivities: nil)
+                            if let popover = ac.popoverPresentationController {
+                                popover.sourceView = self.view
+                                popover.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 1, height: 1)
+                            }
+                            self.present(ac, animated: true)
+                        } catch {}
+                    }
                 }
             }
 

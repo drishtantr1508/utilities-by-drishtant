@@ -130,6 +130,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             triggerHaptic: (type) => send({ action: 'haptic', type: type || 'click' }),
             openExternalUrl: (url) => send({ action: 'openExternal', url: String(url || '') }),
           };
+          window.NativeDownloadBridge = {
+            saveFile: (filename, mimeType, base64) => send({
+              action: 'downloadFile',
+              filename: String(filename || 'photograph.jpg'),
+              mimeType: String(mimeType || 'image/jpeg'),
+              base64: String(base64 || '')
+            })
+          };
           window.MacAppBridge = bridge;
           if (!window.IOSAppBridge && !window.AndroidAppBridge) {
             window.IOSAppBridge = bridge;
@@ -233,6 +241,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                   let urlStr = body["url"] as? String,
                   let url = URL(string: urlStr) {
             NSWorkspace.shared.open(url)
+        } else if action == "downloadFile",
+                  let filename = body["filename"] as? String,
+                  let b64 = body["base64"] as? String,
+                  let data = Data(base64Encoded: b64) {
+            DispatchQueue.main.async { [weak self] in
+                let panel = NSSavePanel()
+                panel.nameFieldStringValue = filename
+                panel.canCreateDirectories = true
+                panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                let presentPanel = {
+                    if panel.runModal() == .OK, let dest = panel.url {
+                        try? data.write(to: dest)
+                    }
+                }
+                if let win = self?.window {
+                    panel.beginSheetModal(for: win) { resp in
+                        if resp == .OK, let dest = panel.url {
+                            try? data.write(to: dest)
+                        }
+                    }
+                } else {
+                    presentPanel()
+                }
+            }
         } else if action == "biometricDelete",
                   let key = body["key"] as? String {
             keychainDelete(key: key)
