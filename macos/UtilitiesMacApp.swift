@@ -225,15 +225,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             let ctx = LAContext()
             ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] ok, err in
                 guard let self = self else { return }
-                if ok && self.keychainSave(key: key, email: email, password: password) {
-                    self.dispatchBiometricResult(["requestId": requestId, "success": true])
-                } else {
-                    self.dispatchBiometricResult([
-                        "requestId": requestId,
-                        "success": false,
-                        "error": err?.localizedDescription ?? "Authentication cancelled"
-                    ])
-                }
+            if ok && self.keychainSave(key: key, email: email, password: password) {
+                self.dispatchBiometricResult(["requestId": requestId, "success": true])
+            } else {
+                self.dispatchBiometricResult([
+                    "requestId": requestId,
+                    "success": false,
+                    "error": err?.localizedDescription ?? "Authentication cancelled"
+                ])
+            }
             }
         } else if action == "biometricGet",
                   let requestId = body["requestId"] as? String,
@@ -262,6 +262,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 }
             }
         }
+    }
+
+    // MARK: - Sync Keychain state on page finish
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let data = try? JSONSerialization.data(withJSONObject: buildBiometricSeedMap(), options: []),
+              let json = String(data: data, encoding: .utf8) else { return }
+        let js = """
+        if (window.NativeBiometricBridge) {
+          const map = \(json);
+          window.NativeBiometricBridge.hasCredential = (k) => !!map[String(k || '')];
+        }
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     // MARK: - External Links (target="_blank")

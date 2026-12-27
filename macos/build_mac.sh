@@ -42,7 +42,12 @@ swiftc -O \
   "$SCRIPT_DIR/UtilitiesMacApp.swift" \
   -o "$MACOS_DIR/UtilitiesByDrishtant"
 
-# Ad-hoc sign locally so Gatekeeper / macOS launches cleanly
-codesign --force --deep --sign - "$APP_BUNDLE"
+# Sign with Apple Development identity if available (keeps Keychain trust across rebuilds), else ad-hoc
+SIGN_ID=$(security find-identity -v -p codesigning | grep "Apple Development" | head -n 1 | awk -F'"' '{print $2}')
+if [ -n "$SIGN_ID" ]; then
+  codesign --force --deep --sign "$SIGN_ID" "$APP_BUNDLE"
+else
+  codesign --force --deep --sign - "$APP_BUNDLE"
+fi
 
 echo "Built: $APP_BUNDLE"
