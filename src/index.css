@@ -105,6 +105,12 @@ body {
   justify-content: space-between;
 }
 
+/* Leave clearance for macOS traffic-light window controls when running in the native Mac wrapper */
+html[data-mac-app="true"] .header-inner,
+html[data-mac-app="true"] .tool-navbar-inner {
+  padding-left: 80px;
+}
+
 .brand-group {
   display: flex;
   align-items: center;
