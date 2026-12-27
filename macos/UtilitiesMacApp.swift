@@ -165,6 +165,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
               });
             }
           };
+          window.addEventListener('mousedown', function(e) {
+            if (e.button !== 0 || e.clientY > 68) return;
+            const target = e.target;
+            if (target && target.closest && target.closest('button, a, input, select, textarea, [role="button"], .tool-tab-pill, .story-close-btn')) {
+              return;
+            }
+            send({ action: 'startDrag' });
+          }, true);
           window.addEventListener('message', function(e) {
             if (e.data && e.data.type === 'UTILITIES_HAPTIC') {
               bridge.triggerHaptic(e.data.hapticType || 'click');
@@ -210,7 +218,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         guard let body = message.body as? [String: Any],
               let action = body["action"] as? String else { return }
 
-        if action == "haptic" {
+        if action == "startDrag" {
+            DispatchQueue.main.async { [weak self] in
+                if let event = NSApp.currentEvent {
+                    self?.window.performDrag(with: event)
+                }
+            }
+        } else if action == "haptic" {
             let hapticType = (body["type"] as? String) ?? "click"
             let pattern: NSHapticFeedbackManager.FeedbackPattern =
                 (hapticType == "heavy" || hapticType == "success") ? .levelChange : .alignment
