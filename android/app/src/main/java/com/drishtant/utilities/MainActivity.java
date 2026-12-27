@@ -545,6 +545,7 @@ public class MainActivity extends BridgeActivity {
         BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Utilities by Drishtant")
                 .setSubtitle(subtitle)
+                .setConfirmationRequired(false)
                 .setAllowedAuthenticators(
                     BiometricManager.Authenticators.BIOMETRIC_STRONG
                         | BiometricManager.Authenticators.BIOMETRIC_WEAK

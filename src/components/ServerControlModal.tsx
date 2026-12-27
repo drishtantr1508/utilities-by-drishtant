@@ -27,6 +27,7 @@ export const ServerControlModal: React.FC<ServerControlModalProps> = ({ isOpen, 
   const [bioAvailable] = useState<boolean>(() => isBiometricAvailable());
   const [hasSavedBio, setHasSavedBio] = useState<boolean>(() => hasBiometricCredential(BIOMETRIC_KEY));
   const [enableBioOnLogin, setEnableBioOnLogin] = useState<boolean>(true);
+  const autoTriggeredRef = React.useRef(false);
 
   const [vm, setVm] = useState<VMMetrics | null>(null);
   const [services, setServices] = useState<ServiceStatus[]>([]);
@@ -55,11 +56,41 @@ export const ServerControlModal: React.FC<ServerControlModalProps> = ({ isOpen, 
     }
   }, []);
 
-  useEffect(() => {
-    if (isOpen && getOpsToken()) {
-      loadServices();
+  const handleBiometricLogin = useCallback(async () => {
+    triggerHaptic('click');
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const res = await getBiometricCredential(BIOMETRIC_KEY, 'Unlock GCP Server Control');
+      if (!res.success || !res.email || !res.password) {
+        if (res.error && !res.error.toLowerCase().includes('cancel')) {
+          setAuthError(res.error);
+        }
+        return;
+      }
+      await opsApi.login(res.email, res.password);
+      triggerHaptic('heavy');
+      setIsAuthed(true);
+      await loadServices();
+    } catch (err: any) {
+      setAuthError(err?.message || 'Biometric login failed');
+    } finally {
+      setAuthLoading(false);
     }
-  }, [isOpen, loadServices]);
+  }, [loadServices]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      autoTriggeredRef.current = false;
+      return;
+    }
+    if (getOpsToken()) {
+      loadServices();
+    } else if (bioAvailable && hasSavedBio && !autoTriggeredRef.current) {
+      autoTriggeredRef.current = true;
+      handleBiometricLogin();
+    }
+  }, [isOpen, loadServices, bioAvailable, hasSavedBio, handleBiometricLogin]);
 
   if (!isOpen) return null;
 
@@ -87,29 +118,6 @@ export const ServerControlModal: React.FC<ServerControlModalProps> = ({ isOpen, 
       await loadServices();
     } catch (err: any) {
       setAuthError(err?.message || 'Invalid credentials');
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  const handleBiometricLogin = async () => {
-    triggerHaptic('click');
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      const res = await getBiometricCredential(BIOMETRIC_KEY, 'Unlock GCP Server Control');
-      if (!res.success || !res.email || !res.password) {
-        if (res.error && !res.error.toLowerCase().includes('cancel')) {
-          setAuthError(res.error);
-        }
-        return;
-      }
-      await opsApi.login(res.email, res.password);
-      triggerHaptic('heavy');
-      setIsAuthed(true);
-      await loadServices();
-    } catch (err: any) {
-      setAuthError(err?.message || 'Biometric login failed');
     } finally {
       setAuthLoading(false);
     }
