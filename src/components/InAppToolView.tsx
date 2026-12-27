@@ -40,6 +40,7 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
   const [scrollCollapsedTabs, setScrollCollapsedTabs] = useState<Record<string, boolean>>({});
   const [statusBarTabs, setStatusBarTabs] = useState<Record<string, { color?: string; isDark?: boolean }>>({});
   const navbarRef = useRef<HTMLElement | null>(null);
+  const reloadFallbackRef = useRef<number | null>(null);
 
   const isToolFullscreen = activeTabId !== 'home' && Boolean(fullscreenTabs[activeTabId]);
   const isScrollCollapsed = activeTabId !== 'home' && Boolean(scrollCollapsedTabs[activeTabId]);
@@ -84,6 +85,11 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
         );
       } else if (event.data?.type === 'UTILITIES_TOPBAR_SYNC') {
         sendEnvToIframe(activeTabId, isScrollCollapsed, isToolFullscreen);
+      } else if (event.data?.type === 'UTILITIES_RELOAD_ACK') {
+        if (reloadFallbackRef.current !== null) {
+          window.clearTimeout(reloadFallbackRef.current);
+          reloadFallbackRef.current = null;
+        }
       } else if (event.data?.type === 'UTILITIES_STATUSBAR') {
         const color = typeof event.data.color === 'string' ? event.data.color : undefined;
         const isDark = typeof event.data.isDark === 'boolean' ? event.data.isDark : undefined;
@@ -224,10 +230,26 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
               onClick={() => {
                 setFullscreenTabs((prev) => ({ ...prev, [targetApp.id]: false }));
                 setScrollCollapsedTabs((prev) => ({ ...prev, [targetApp.id]: false }));
+                const iframe = document.querySelector(
+                  `.tool-frame-layer[data-app-id="${targetApp.id}"] iframe`
+                ) as HTMLIFrameElement | null;
+                if (iframe?.contentWindow) {
+                  if (reloadFallbackRef.current !== null) {
+                    window.clearTimeout(reloadFallbackRef.current);
+                  }
+                  reloadFallbackRef.current = window.setTimeout(() => {
+                    reloadFallbackRef.current = null;
+                    onReloadTab(targetApp.id);
+                  }, 180);
+                  try {
+                    iframe.contentWindow.postMessage({ type: 'UTILITIES_RELOAD' }, '*');
+                    return;
+                  } catch {}
+                }
                 onReloadTab(targetApp.id);
               }}
               className="tool-nav-btn tool-action-btn"
-              title="Reload Tool"
+              title="Reload Current Page"
             >
               <RotateCw size={14} />
             </button>
