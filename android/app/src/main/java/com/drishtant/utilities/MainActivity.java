@@ -715,10 +715,15 @@ public class MainActivity extends BridgeActivity {
                             return;
                         }
                     } else if ("scroll_tick".equals(type)) {
-                        // Ultra-crisp, delicate mechanical detent while scrolling
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)) {
+                        // Crisp, tactile mechanical detent while scrolling
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)) {
                             vibrator.vibrate(VibrationEffect.startComposition()
-                                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.24f)
+                                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.45f)
+                                    .compose());
+                            return;
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)) {
+                            vibrator.vibrate(VibrationEffect.startComposition()
+                                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.55f)
                                     .compose());
                             return;
                         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -729,7 +734,7 @@ public class MainActivity extends BridgeActivity {
                         // Pronounced mechanical click at the very end of scroll
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
                             vibrator.vibrate(VibrationEffect.startComposition()
-                                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.90f)
+                                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f)
                                     .compose());
                             return;
                         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
