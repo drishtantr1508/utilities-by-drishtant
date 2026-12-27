@@ -1,10 +1,16 @@
-export type HapticEffectType = 'click' | 'tick' | 'heavy' | 'zoom_step' | 'zoom_end';
+export type HapticEffectType = 'click' | 'tick' | 'heavy' | 'zoom_step' | 'zoom_end' | 'scroll_tick' | 'scroll_end';
 
 export function triggerHaptic(type: HapticEffectType = 'click') {
   try {
     // 1. Check Native HD Haptics Bridge (Android LRA or iOS Taptic Engine)
     const bridge = (window as any).AndroidHapticsBridge || (window as any).IOSHapticsBridge;
     if (bridge) {
+      if (type === 'scroll_tick' || type === 'scroll_end') {
+        if (typeof bridge.performHaptic === 'function') {
+          bridge.performHaptic(type);
+          return;
+        }
+      }
       if (type === 'zoom_step' && typeof bridge.zoomStep === 'function') {
         bridge.zoomStep();
         return;
@@ -35,10 +41,10 @@ export function triggerHaptic(type: HapticEffectType = 'click') {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       if (type === 'zoom_step') {
         navigator.vibrate(6);
-      } else if (type === 'zoom_end' || type === 'heavy') {
+      } else if (type === 'scroll_end' || type === 'zoom_end' || type === 'heavy') {
         navigator.vibrate([10, 25, 18]);
-      } else if (type === 'tick') {
-        navigator.vibrate(5);
+      } else if (type === 'scroll_tick' || type === 'tick') {
+        navigator.vibrate(4);
       } else {
         navigator.vibrate(10);
       }

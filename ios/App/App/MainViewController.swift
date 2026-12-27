@@ -539,6 +539,12 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
         let fire = { [weak self] in
             guard let self = self else { return }
             switch type {
+            case "scroll_tick":
+                self.lightImpact.impactOccurred(intensity: 0.42)
+                self.lightImpact.prepare()
+            case "scroll_end":
+                self.heavyImpact.impactOccurred(intensity: 0.95)
+                self.heavyImpact.prepare()
             case "tick", "selection":
                 self.rigidImpact.impactOccurred(intensity: 0.55)
                 self.rigidImpact.prepare()
