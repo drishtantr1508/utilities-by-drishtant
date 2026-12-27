@@ -30,8 +30,22 @@ import java.util.Set;
 import androidx.activity.BackEventCompat;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONObject;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -429,7 +443,206 @@ public class MainActivity extends BridgeActivity {
                     });
                 }
             }, "AndroidBackBridge");
+
+            // Biometric + Hardware Keystore Vault Bridge (supports both Fingerprint & Face Unlock)
+            bridge.getWebView().addJavascriptInterface(new Object() {
+                @JavascriptInterface
+                public boolean isAvailable() {
+                    return isBiometricAvailable();
+                }
+
+                @JavascriptInterface
+                public boolean hasCredential(String key) {
+                    if (key == null || key.isEmpty()) return false;
+                    SharedPreferences prefs = getSharedPreferences("utilities_biometric_vault", Context.MODE_PRIVATE);
+                    return prefs.contains("cred_" + key);
+                }
+
+                @JavascriptInterface
+                public boolean deleteCredential(String key) {
+                    if (key == null || key.isEmpty()) return false;
+                    getSharedPreferences("utilities_biometric_vault", Context.MODE_PRIVATE)
+                        .edit().remove("cred_" + key).apply();
+                    return true;
+                }
+
+                @JavascriptInterface
+                public void authenticateAndSave(String requestId, String key, String email, String password, String reason) {
+                    runOnUiThread(() -> promptBiometric(
+                        reason != null && !reason.isEmpty() ? reason : "Confirm biometrics to save login",
+                        () -> {
+                            boolean ok = saveEncryptedCredential(key, email, password);
+                            JSONObject res = new JSONObject();
+                            try {
+                                res.put("requestId", requestId);
+                                res.put("success", ok);
+                                if (!ok) res.put("error", "Failed to encrypt credential");
+                            } catch (Exception ignored) {}
+                            dispatchBiometricResult(res);
+                        },
+                        (err) -> {
+                            JSONObject res = new JSONObject();
+                            try {
+                                res.put("requestId", requestId);
+                                res.put("success", false);
+                                res.put("error", err);
+                            } catch (Exception ignored) {}
+                            dispatchBiometricResult(res);
+                        }
+                    ));
+                }
+
+                @JavascriptInterface
+                public void authenticateAndGet(String requestId, String key, String reason) {
+                    runOnUiThread(() -> {
+                        String[] existing = loadEncryptedCredential(key);
+                        if (existing == null) {
+                            JSONObject res = new JSONObject();
+                            try {
+                                res.put("requestId", requestId);
+                                res.put("success", false);
+                                res.put("error", "No saved credentials");
+                            } catch (Exception ignored) {}
+                            dispatchBiometricResult(res);
+                            return;
+                        }
+                        promptBiometric(
+                            reason != null && !reason.isEmpty() ? reason : "Unlock with Face or Fingerprint",
+                            () -> {
+                                JSONObject res = new JSONObject();
+                                try {
+                                    res.put("requestId", requestId);
+                                    res.put("success", true);
+                                    res.put("email", existing[0]);
+                                    res.put("password", existing[1]);
+                                } catch (Exception ignored) {}
+                                dispatchBiometricResult(res);
+                            },
+                            (err) -> {
+                                JSONObject res = new JSONObject();
+                                try {
+                                    res.put("requestId", requestId);
+                                    res.put("success", false);
+                                    res.put("error", err);
+                                } catch (Exception ignored) {}
+                                dispatchBiometricResult(res);
+                            }
+                        );
+                    });
+                }
+            }, "NativeBiometricBridge");
         }
+    }
+
+    private boolean isBiometricAvailable() {
+        BiometricManager bm = BiometricManager.from(this);
+        int authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG
+                | BiometricManager.Authenticators.BIOMETRIC_WEAK;
+        return bm.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS;
+    }
+
+    private void promptBiometric(String subtitle, Runnable onSuccess, java.util.function.Consumer<String> onError) {
+        BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Utilities by Drishtant")
+                .setSubtitle(subtitle)
+                .setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG
+                        | BiometricManager.Authenticators.BIOMETRIC_WEAK
+                        | BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                )
+                .build();
+
+        BiometricPrompt biometricPrompt = new BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
+            new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                    onSuccess.run();
+                }
+
+                @Override
+                public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                    onError.accept(errString.toString());
+                }
+
+                @Override
+                public void onAuthenticationFailed() {
+                    // System UI handles retry feedback automatically
+                }
+            }
+        );
+        biometricPrompt.authenticate(promptInfo);
+    }
+
+    private SecretKey getOrCreateVaultKey() throws Exception {
+        final String alias = "utilities_biometric_aes_key";
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (ks.containsAlias(alias)) {
+            return ((KeyStore.SecretKeyEntry) ks.getEntry(alias, null)).getSecretKey();
+        }
+        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        kg.init(new KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
+            )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build());
+        return kg.generateKey();
+    }
+
+    private boolean saveEncryptedCredential(String key, String email, String password) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("email", email);
+            obj.put("password", password);
+            byte[] plain = obj.toString().getBytes(StandardCharsets.UTF_8);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateVaultKey());
+            byte[] iv = cipher.getIV();
+            byte[] encrypted = cipher.doFinal(plain);
+            byte[] combined = new byte[iv.length + encrypted.length];
+            System.arraycopy(iv, 0, combined, 0, iv.length);
+            System.arraycopy(encrypted, 0, combined, iv.length, encrypted.length);
+            String encoded = Base64.encodeToString(combined, Base64.NO_WRAP);
+            getSharedPreferences("utilities_biometric_vault", Context.MODE_PRIVATE)
+                .edit().putString("cred_" + key, encoded).apply();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String[] loadEncryptedCredential(String key) {
+        try {
+            String encoded = getSharedPreferences("utilities_biometric_vault", Context.MODE_PRIVATE)
+                .getString("cred_" + key, null);
+            if (encoded == null) return null;
+            byte[] combined = Base64.decode(encoded, Base64.NO_WRAP);
+            byte[] iv = new byte[12];
+            byte[] encrypted = new byte[combined.length - 12];
+            System.arraycopy(combined, 0, iv, 0, 12);
+            System.arraycopy(combined, 12, encrypted, 0, encrypted.length);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateVaultKey(), new GCMParameterSpec(128, iv));
+            byte[] plain = cipher.doFinal(encrypted);
+            JSONObject obj = new JSONObject(new String(plain, StandardCharsets.UTF_8));
+            return new String[] { obj.getString("email"), obj.getString("password") };
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void dispatchBiometricResult(JSONObject payload) {
+        runOnUiThread(() -> {
+            if (bridge != null && bridge.getWebView() != null) {
+                String js = "window.dispatchEvent(new CustomEvent('NATIVE_BIOMETRIC_RESULT', { detail: " + payload.toString() + " }));";
+                bridge.getWebView().evaluateJavascript(js, null);
+            }
+        });
     }
 
     private void setupPredictiveBack() {

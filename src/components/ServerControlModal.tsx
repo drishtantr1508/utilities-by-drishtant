@@ -1,8 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Lock, LogOut, RefreshCw, RotateCw, Server, Terminal, X } from 'lucide-react';
+import { Fingerprint, Lock, LogOut, RefreshCw, RotateCw, Server, Terminal, X } from 'lucide-react';
 import { BackGestureState } from '../types';
 import { getOpsToken, opsApi, ServiceStatus, setOpsToken, VMMetrics } from '../services/opsApi';
 import { triggerHaptic } from '../utils/haptics';
+import {
+  getBiometricCredential,
+  hasBiometricCredential,
+  isBiometricAvailable,
+  saveBiometricCredential,
+} from '../utils/biometric';
+
+const BIOMETRIC_KEY = 'gcp-ops-admin';
 
 interface ServerControlModalProps {
   isOpen: boolean;
@@ -16,6 +24,9 @@ export const ServerControlModal: React.FC<ServerControlModalProps> = ({ isOpen, 
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [bioAvailable] = useState<boolean>(() => isBiometricAvailable());
+  const [hasSavedBio, setHasSavedBio] = useState<boolean>(() => hasBiometricCredential(BIOMETRIC_KEY));
+  const [enableBioOnLogin, setEnableBioOnLogin] = useState<boolean>(true);
 
   const [vm, setVm] = useState<VMMetrics | null>(null);
   const [services, setServices] = useState<ServiceStatus[]>([]);
@@ -62,11 +73,43 @@ export const ServerControlModal: React.FC<ServerControlModalProps> = ({ isOpen, 
     setAuthError(null);
     try {
       await opsApi.login(email, password);
+      if (bioAvailable && enableBioOnLogin) {
+        const saved = await saveBiometricCredential(
+          BIOMETRIC_KEY,
+          email,
+          password,
+          'Save GCP Server Control login for biometric unlock'
+        );
+        if (saved.success) setHasSavedBio(true);
+      }
       setIsAuthed(true);
       setPassword('');
       await loadServices();
     } catch (err: any) {
       setAuthError(err?.message || 'Invalid credentials');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleBiometricLogin = async () => {
+    triggerHaptic('click');
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const res = await getBiometricCredential(BIOMETRIC_KEY, 'Unlock GCP Server Control');
+      if (!res.success || !res.email || !res.password) {
+        if (res.error && !res.error.toLowerCase().includes('cancel')) {
+          setAuthError(res.error);
+        }
+        return;
+      }
+      await opsApi.login(res.email, res.password);
+      triggerHaptic('heavy');
+      setIsAuthed(true);
+      await loadServices();
+    } catch (err: any) {
+      setAuthError(err?.message || 'Biometric login failed');
     } finally {
       setAuthLoading(false);
     }
@@ -207,9 +250,39 @@ export const ServerControlModal: React.FC<ServerControlModalProps> = ({ isOpen, 
                   autoComplete="current-password"
                 />
               </label>
+              {bioAvailable && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem', opacity: 0.85, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={enableBioOnLogin}
+                    onChange={(e) => setEnableBioOnLogin(e.target.checked)}
+                  />
+                  <span>Remember with Touch ID / Face ID / Fingerprint</span>
+                </label>
+              )}
               <button type="submit" className="btn btn-primary ops-submit-btn" disabled={authLoading}>
                 {authLoading ? 'Signing in…' : 'Sign In to Server Control'}
               </button>
+              {bioAvailable && hasSavedBio && (
+                <button
+                  type="button"
+                  onClick={handleBiometricLogin}
+                  disabled={authLoading}
+                  className="btn ops-submit-btn"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    background: 'var(--color-surface)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text-primary)',
+                  }}
+                >
+                  <Fingerprint size={16} />
+                  <span>Unlock with Biometrics</span>
+                </button>
+              )}
             </form>
           ) : (
             <>

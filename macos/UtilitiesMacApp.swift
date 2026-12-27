@@ -1,5 +1,7 @@
 import Cocoa
 import WebKit
+import LocalAuthentication
+import Security
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var window: NSWindow!
@@ -18,6 +20,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return true
     }
 
+    private let biometricService = "com.drishtant.utilities.biometric"
+
+    private func isBiometricAvailable() -> Bool {
+        let ctx = LAContext()
+        var err: NSError?
+        return ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err)
+    }
+
+    private func keychainSave(key: String, email: String, password: String) -> Bool {
+        let payload: [String: String] = ["email": email, "password": password]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []) else { return false }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: biometricService,
+            kSecAttrAccount as String: key
+        ]
+        SecItemDelete(query as CFDictionary)
+        var addQuery = query
+        addQuery[kSecValueData as String] = data
+        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
+    }
+
+    private func keychainHas(key: String) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: biometricService,
+            kSecAttrAccount as String: key,
+            kSecReturnAttributes as String: false,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
+
+    private func keychainGet(key: String) -> (email: String, password: String)? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: biometricService,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data,
+              let obj = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: String],
+              let email = obj["email"],
+              let password = obj["password"] else { return nil }
+        return (email, password)
+    }
+
+    @discardableResult
+    private func keychainDelete(key: String) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: biometricService,
+            kSecAttrAccount as String: key
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    private func buildBiometricSeedMap() -> [String: Bool] {
+        var map: [String: Bool] = [:]
+        for k in ["gcp-ops-admin", "visual-archive-admin", "notion-admin"] {
+            map[k] = keychainHas(key: k)
+        }
+        return map
+    }
+
+    private func dispatchBiometricResult(_ payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+              let json = String(data: data, encoding: .utf8) else { return }
+        let js = "window.dispatchEvent(new CustomEvent('NATIVE_BIOMETRIC_RESULT', { detail: \(json) }));"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
     private func setupWindowAndWebView() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -27,6 +108,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         let contentController = config.userContentController
         contentController.add(self, name: "macBridge")
+
+        let biometricAvailable = isBiometricAvailable() ? "true" : "false"
+        let seedData = (try? JSONSerialization.data(withJSONObject: buildBiometricSeedMap(), options: [])) ?? Data("{}".utf8)
+        let seedJson = String(data: seedData, encoding: .utf8) ?? "{}"
 
         // Inject native Mac bridge & traffic-light safe padding flag
         let bridgeScript = """
@@ -43,6 +128,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           if (!window.IOSAppBridge && !window.AndroidAppBridge) {
             window.IOSAppBridge = bridge;
           }
+          const credCache = \(seedJson);
+          window.NativeBiometricBridge = {
+            isAvailable: () => \(biometricAvailable),
+            hasCredential: (key) => !!credCache[String(key || '')],
+            deleteCredential: (key) => {
+              const k = String(key || '');
+              credCache[k] = false;
+              send({ action: 'biometricDelete', key: k });
+              return true;
+            },
+            authenticateAndSave: (requestId, key, email, password, reason) => {
+              const k = String(key || '');
+              credCache[k] = true;
+              send({
+                action: 'biometricSave',
+                requestId: String(requestId || ''),
+                key: k,
+                email: String(email || ''),
+                password: String(password || ''),
+                reason: String(reason || 'Authenticate to save credentials')
+              });
+            },
+            authenticateAndGet: (requestId, key, reason) => {
+              send({
+                action: 'biometricGet',
+                requestId: String(requestId || ''),
+                key: String(key || ''),
+                reason: String(reason || 'Unlock with Touch ID')
+              });
+            }
+          };
           window.addEventListener('message', function(e) {
             if (e.data && e.data.type === 'UTILITIES_HAPTIC') {
               bridge.triggerHaptic(e.data.hapticType || 'click');
@@ -97,6 +213,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                   let urlStr = body["url"] as? String,
                   let url = URL(string: urlStr) {
             NSWorkspace.shared.open(url)
+        } else if action == "biometricDelete",
+                  let key = body["key"] as? String {
+            keychainDelete(key: key)
+        } else if action == "biometricSave",
+                  let requestId = body["requestId"] as? String,
+                  let key = body["key"] as? String,
+                  let email = body["email"] as? String,
+                  let password = body["password"] as? String {
+            let reason = (body["reason"] as? String) ?? "Enable Touch ID login"
+            let ctx = LAContext()
+            ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] ok, err in
+                guard let self = self else { return }
+                if ok && self.keychainSave(key: key, email: email, password: password) {
+                    self.dispatchBiometricResult(["requestId": requestId, "success": true])
+                } else {
+                    self.dispatchBiometricResult([
+                        "requestId": requestId,
+                        "success": false,
+                        "error": err?.localizedDescription ?? "Authentication cancelled"
+                    ])
+                }
+            }
+        } else if action == "biometricGet",
+                  let requestId = body["requestId"] as? String,
+                  let key = body["key"] as? String {
+            guard let creds = keychainGet(key: key) else {
+                dispatchBiometricResult(["requestId": requestId, "success": false, "error": "No saved credentials"])
+                return
+            }
+            let reason = (body["reason"] as? String) ?? "Unlock with Touch ID"
+            let ctx = LAContext()
+            ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] ok, err in
+                guard let self = self else { return }
+                if ok {
+                    self.dispatchBiometricResult([
+                        "requestId": requestId,
+                        "success": true,
+                        "email": creds.email,
+                        "password": creds.password
+                    ])
+                } else {
+                    self.dispatchBiometricResult([
+                        "requestId": requestId,
+                        "success": false,
+                        "error": err?.localizedDescription ?? "Authentication failed"
+                    ])
+                }
+            }
         }
     }
 

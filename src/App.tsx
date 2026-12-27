@@ -2,6 +2,13 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { APPS_DATA } from './data/apps';
 import { AppItem, BackGestureState } from './types';
 import { Navbar, ThemeMode } from './components/Navbar';
+import {
+  deleteBiometricCredential,
+  getBiometricCredential,
+  hasBiometricCredential,
+  isBiometricAvailable,
+  saveBiometricCredential,
+} from './utils/biometric';
 import { AppCard } from './components/AppCard';
 import { PreviewModal } from './components/PreviewModal';
 import { ServerControlModal } from './components/ServerControlModal';
@@ -126,12 +133,41 @@ export const App: React.FC = () => {
     }
   }, [serverModalOpen, previewApp, activeTabId, navHistory]);
 
-  // Listen for in-app iframe back-interception requests (e.g. PhotoViewer or StoryViewer open)
+  // Listen for in-app iframe back-interception and biometric bridge requests
   useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
+    const onMessage = async (event: MessageEvent) => {
       if (event.data?.type === 'UTILITIES_BACK_INTERCEPT' && activeTabId !== 'home') {
         const active = Boolean(event.data.active);
         setBackInterceptTabs((prev) => ({ ...prev, [activeTabId]: active }));
+        return;
+      }
+
+      if (event.data?.type === 'UTILITIES_BIOMETRIC') {
+        const { requestId, action, key, email, password, reason } = event.data;
+        const reply = (payload: Record<string, unknown>) => {
+          try {
+            (event.source as Window | null)?.postMessage(
+              { type: 'UTILITIES_BIOMETRIC_RESULT', requestId, ...payload },
+              '*'
+            );
+          } catch {}
+        };
+
+        if (action === 'check') {
+          reply({
+            available: isBiometricAvailable(),
+            hasCredential: key ? hasBiometricCredential(String(key)) : false,
+          });
+        } else if (action === 'save') {
+          const res = await saveBiometricCredential(String(key || ''), String(email || ''), String(password || ''), reason);
+          reply({ success: res.success, error: res.error });
+        } else if (action === 'get') {
+          const res = await getBiometricCredential(String(key || ''), reason);
+          reply({ success: res.success, email: res.email, password: res.password, error: res.error });
+        } else if (action === 'delete') {
+          const ok = deleteBiometricCredential(String(key || ''));
+          reply({ success: ok });
+        }
       }
     };
     window.addEventListener('message', onMessage);

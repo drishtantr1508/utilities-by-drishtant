@@ -1,6 +1,8 @@
 import UIKit
 import WebKit
 import AVFoundation
+import LocalAuthentication
+import Security
 import Capacitor
 
 @objc(MainViewController)
@@ -26,11 +28,92 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
     private var nativeSplashIconView: UIImageView?
     private var hasAnimatedNativeSplash = false
     private let storageDefaultsKey = "ios_webview_local_storage_v1"
+    private let biometricService = "com.drishtant.utilities.biometric"
+
+    private func isBiometricAvailable() -> Bool {
+        let ctx = LAContext()
+        var err: NSError?
+        return ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err)
+    }
+
+    private func keychainSave(key: String, email: String, password: String) -> Bool {
+        let payload: [String: String] = ["email": email, "password": password]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []) else { return false }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: biometricService,
+            kSecAttrAccount as String: key
+        ]
+        SecItemDelete(query as CFDictionary)
+        var addQuery = query
+        addQuery[kSecValueData as String] = data
+        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
+    }
+
+    private func keychainHas(key: String) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: biometricService,
+            kSecAttrAccount as String: key,
+            kSecReturnAttributes as String: false,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
+
+    private func keychainGet(key: String) -> (email: String, password: String)? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: biometricService,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data,
+              let obj = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: String],
+              let email = obj["email"],
+              let password = obj["password"] else { return nil }
+        return (email, password)
+    }
+
+    @discardableResult
+    private func keychainDelete(key: String) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: biometricService,
+            kSecAttrAccount as String: key
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    private func buildBiometricSeedMap() -> [String: Bool] {
+        var map: [String: Bool] = [:]
+        for k in ["gcp-ops-admin", "visual-archive-admin", "notion-admin"] {
+            map[k] = keychainHas(key: k)
+        }
+        return map
+    }
+
+    private func dispatchBiometricResult(_ payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+              let json = String(data: data, encoding: .utf8) else { return }
+        let js = "window.dispatchEvent(new CustomEvent('NATIVE_BIOMETRIC_RESULT', { detail: \(json) }));"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
 
     private func buildBridgeScript() -> String {
         let savedMap = (UserDefaults.standard.dictionary(forKey: storageDefaultsKey) as? [String: [String: String]]) ?? [:]
         let jsonData = (try? JSONSerialization.data(withJSONObject: savedMap, options: [])) ?? Data("{}".utf8)
         let savedJson = String(data: jsonData, encoding: .utf8) ?? "{}"
+        let biometricAvailable = isBiometricAvailable() ? "true" : "false"
+        let bioSeedData = (try? JSONSerialization.data(withJSONObject: buildBiometricSeedMap(), options: [])) ?? Data("{}".utf8)
+        let bioSeedJson = String(data: bioSeedData, encoding: .utf8) ?? "{}"
 
         return """
         (function() {
@@ -122,6 +205,38 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
 
             window.IOSBackBridge = {
                 setBackEnabled: function(enabled) { window.webkit.messageHandlers.iosBack.postMessage({ enabled: !!enabled }); }
+            };
+
+            var bioCredCache = \(bioSeedJson);
+            window.NativeBiometricBridge = {
+                isAvailable: function() { return \(biometricAvailable); },
+                hasCredential: function(key) { return !!bioCredCache[String(key || '')]; },
+                deleteCredential: function(key) {
+                    var k = String(key || '');
+                    bioCredCache[k] = false;
+                    window.webkit.messageHandlers.iosBiometric.postMessage({ action: 'delete', key: k });
+                    return true;
+                },
+                authenticateAndSave: function(requestId, key, email, password, reason) {
+                    var k = String(key || '');
+                    bioCredCache[k] = true;
+                    window.webkit.messageHandlers.iosBiometric.postMessage({
+                        action: 'save',
+                        requestId: String(requestId || ''),
+                        key: k,
+                        email: String(email || ''),
+                        password: String(password || ''),
+                        reason: String(reason || 'Enable Face ID / Touch ID login')
+                    });
+                },
+                authenticateAndGet: function(requestId, key, reason) {
+                    window.webkit.messageHandlers.iosBiometric.postMessage({
+                        action: 'get',
+                        requestId: String(requestId || ''),
+                        key: String(key || ''),
+                        reason: String(reason || 'Unlock with Face ID / Touch ID')
+                    });
+                }
             };
         })();
         """
@@ -220,7 +335,7 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
         webView.allowsBackForwardNavigationGestures = false
 
         let contentController = webView.configuration.userContentController
-        let handlerNames = ["iosHaptics", "iosTTS", "iosTheme", "iosApp", "iosBack", "iosStorage"]
+        let handlerNames = ["iosHaptics", "iosTTS", "iosTheme", "iosApp", "iosBack", "iosStorage", "iosBiometric"]
         for name in handlerNames {
             contentController.removeScriptMessageHandler(forName: name)
             contentController.add(self, name: name)
@@ -329,6 +444,9 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
         case "iosStorage":
             handleStorageMessage(body)
 
+        case "iosBiometric":
+            handleBiometricMessage(body)
+
         default:
             break
         }
@@ -360,6 +478,60 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpe
         }
 
         UserDefaults.standard.set(all, forKey: storageDefaultsKey)
+    }
+
+    private func handleBiometricMessage(_ body: [String: Any]) {
+        guard let action = body["action"] as? String,
+              let key = body["key"] as? String else { return }
+
+        if action == "delete" {
+            keychainDelete(key: key)
+            return
+        }
+
+        let requestId = (body["requestId"] as? String) ?? ""
+        if action == "save",
+           let email = body["email"] as? String,
+           let password = body["password"] as? String {
+            let reason = (body["reason"] as? String) ?? "Enable Face ID / Touch ID login"
+            let ctx = LAContext()
+            ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] ok, err in
+                guard let self = self else { return }
+                if ok && self.keychainSave(key: key, email: email, password: password) {
+                    self.dispatchBiometricResult(["requestId": requestId, "success": true])
+                } else {
+                    self.dispatchBiometricResult([
+                        "requestId": requestId,
+                        "success": false,
+                        "error": err?.localizedDescription ?? "Authentication cancelled"
+                    ])
+                }
+            }
+        } else if action == "get" {
+            guard let creds = keychainGet(key: key) else {
+                dispatchBiometricResult(["requestId": requestId, "success": false, "error": "No saved credentials"])
+                return
+            }
+            let reason = (body["reason"] as? String) ?? "Unlock with Face ID / Touch ID"
+            let ctx = LAContext()
+            ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] ok, err in
+                guard let self = self else { return }
+                if ok {
+                    self.dispatchBiometricResult([
+                        "requestId": requestId,
+                        "success": true,
+                        "email": creds.email,
+                        "password": creds.password
+                    ])
+                } else {
+                    self.dispatchBiometricResult([
+                        "requestId": requestId,
+                        "success": false,
+                        "error": err?.localizedDescription ?? "Authentication failed"
+                    ])
+                }
+            }
+        }
     }
 
     // MARK: - Apple Taptic Engine
