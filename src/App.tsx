@@ -12,6 +12,7 @@ import {
 import { AppCard } from './components/AppCard';
 import { PreviewModal } from './components/PreviewModal';
 import { ServerControlModal } from './components/ServerControlModal';
+import { SettingsModal } from './components/SettingsModal';
 import { InAppToolView, ToolTab } from './components/InAppToolView';
 import { SplashScreen } from './components/SplashScreen';
 import { Search } from 'lucide-react';
@@ -63,6 +64,7 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [previewApp, setPreviewApp] = useState<AppItem | null>(null);
   const [serverModalOpen, setServerModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [splashPhase, setSplashPhase] = useState<'hold' | 'zoom' | 'done'>('hold');
 
   // Tab & In-App WebView state
@@ -404,6 +406,7 @@ export const App: React.FC = () => {
         isEffectiveDark={isEffectiveDark}
         onCycleTheme={cycleTheme}
         onOpenServerControl={() => setServerModalOpen(true)}
+        onOpenSettings={() => setSettingsModalOpen(true)}
       />
 
       <main className="main-content">
@@ -525,6 +528,12 @@ export const App: React.FC = () => {
         isOpen={serverModalOpen}
         backGesture={backGesture}
         onClose={() => setServerModalOpen(false)}
+      />
+
+      {/* Preferences / Scroll Haptics Settings Modal */}
+      <SettingsModal
+        isOpen={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
       />
       </div>
     </>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sun, Moon, Laptop, Command, Server } from 'lucide-react';
+import { Sun, Moon, Laptop, Command, Server, Settings } from 'lucide-react';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -8,6 +8,7 @@ interface NavbarProps {
   isEffectiveDark: boolean;
   onCycleTheme: () => void;
   onOpenServerControl: () => void;
+  onOpenSettings: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -15,6 +16,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   isEffectiveDark,
   onCycleTheme,
   onOpenServerControl,
+  onOpenSettings,
 }) => {
   const renderThemeIcon = () => {
     switch (themeMode) {
@@ -52,6 +54,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         <div className="header-actions">
+          <button
+            onClick={onOpenSettings}
+            className="theme-toggle-btn"
+            aria-label="Settings"
+            title="Haptics & Preferences"
+          >
+            <Settings size={16} />
+          </button>
           <button
             onClick={onOpenServerControl}
             className="theme-toggle-btn"

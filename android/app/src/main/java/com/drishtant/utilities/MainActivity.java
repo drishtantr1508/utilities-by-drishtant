@@ -714,6 +714,28 @@ public class MainActivity extends BridgeActivity {
                             vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
                             return;
                         }
+                    } else if ("scroll_tick_subtle".equals(type)) {
+                        // Subtle delicate mechanical detent while scrolling
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)) {
+                            vibrator.vibrate(VibrationEffect.startComposition()
+                                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.24f)
+                                    .compose());
+                            return;
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
+                            return;
+                        }
+                    } else if ("scroll_end_subtle".equals(type)) {
+                        // Subtle pronounced click at the end of scroll
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
+                            vibrator.vibrate(VibrationEffect.startComposition()
+                                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.90f)
+                                    .compose());
+                            return;
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK));
+                            return;
+                        }
                     } else if ("scroll_tick".equals(type)) {
                         // Crisp, tactile mechanical detent while scrolling
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)) {

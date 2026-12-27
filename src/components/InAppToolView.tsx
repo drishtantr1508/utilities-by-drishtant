@@ -9,8 +9,7 @@ import {
   ExternalLink, 
   Camera, 
   Calculator, 
-  FileText,
-  Home
+  FileText
 } from 'lucide-react';
 
 export interface ToolTab {
@@ -191,15 +190,6 @@ export const InAppToolView: React.FC<InAppToolViewProps> = ({
 
           {/* Tab Strip */}
           <div className="tool-tabs-scroller">
-            <button
-              onClick={onReturnHome}
-              className={`tool-tab-pill ${activeTabId === 'home' ? 'active' : ''}`}
-              title="Catalog Dashboard"
-            >
-              <Home size={13} />
-              <span>Catalog</span>
-            </button>
-
             {tabs.map((tab) => {
               const isActive = activeTabId === tab.app.id;
               return (

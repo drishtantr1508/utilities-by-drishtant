@@ -1,29 +1,70 @@
-export type HapticEffectType = 'click' | 'tick' | 'heavy' | 'zoom_step' | 'zoom_end' | 'scroll_tick' | 'scroll_end';
+export type HapticEffectType =
+  | 'click'
+  | 'tick'
+  | 'heavy'
+  | 'zoom_step'
+  | 'zoom_end'
+  | 'scroll_tick'
+  | 'scroll_end'
+  | 'scroll_tick_subtle'
+  | 'scroll_end_subtle';
+
+export type ScrollHapticPreset = 'none' | 'subtle' | 'tight';
+
+const SCROLL_HAPTIC_STORAGE_KEY = 'utilities_scroll_haptics_preset';
+
+export function getScrollHapticPreset(): ScrollHapticPreset {
+  try {
+    const val = localStorage.getItem(SCROLL_HAPTIC_STORAGE_KEY);
+    if (val === 'none' || val === 'subtle' || val === 'tight') return val;
+  } catch {}
+  return 'tight';
+}
+
+export function setScrollHapticPreset(preset: ScrollHapticPreset) {
+  try {
+    localStorage.setItem(SCROLL_HAPTIC_STORAGE_KEY, preset);
+  } catch {}
+}
 
 export function triggerHaptic(type: HapticEffectType = 'click') {
   try {
+    let resolvedType: HapticEffectType = type;
+    if (type === 'scroll_tick' || type === 'scroll_end') {
+      const preset = getScrollHapticPreset();
+      if (preset === 'none') return;
+      if (preset === 'subtle') {
+        resolvedType = type === 'scroll_tick' ? 'scroll_tick_subtle' : 'scroll_end_subtle';
+      }
+    }
+
     // 1. Check Native HD Haptics Bridge (Android LRA or iOS Taptic Engine)
     const bridge = (window as any).AndroidHapticsBridge || (window as any).IOSHapticsBridge;
     if (bridge) {
-      if (type === 'scroll_tick' || type === 'scroll_end') {
+      if (
+        resolvedType === 'scroll_tick' ||
+        resolvedType === 'scroll_end' ||
+        resolvedType === 'scroll_tick_subtle' ||
+        resolvedType === 'scroll_end_subtle'
+      ) {
         if (typeof bridge.performHaptic === 'function') {
-          bridge.performHaptic(type);
+          bridge.performHaptic(resolvedType);
           return;
         }
       }
-      if (type === 'zoom_step' && typeof bridge.zoomStep === 'function') {
+      if (resolvedType === 'zoom_step' && typeof bridge.zoomStep === 'function') {
         bridge.zoomStep();
         return;
       }
-      if (type === 'zoom_end' && typeof bridge.zoomEnd === 'function') {
+      if (resolvedType === 'zoom_end' && typeof bridge.zoomEnd === 'function') {
         bridge.zoomEnd();
         return;
       }
-      if (type === 'tick' && typeof bridge.tick === 'function') {
+      if (resolvedType === 'tick' && typeof bridge.tick === 'function') {
         bridge.tick();
         return;
       }
-      if (type === 'heavy' && typeof bridge.heavy === 'function') {
+      if (resolvedType === 'heavy' && typeof bridge.heavy === 'function') {
         bridge.heavy();
         return;
       }
@@ -32,18 +73,23 @@ export function triggerHaptic(type: HapticEffectType = 'click') {
         return;
       }
       if (typeof bridge.performHaptic === 'function') {
-        bridge.performHaptic(type);
+        bridge.performHaptic(resolvedType);
         return;
       }
     }
 
     // 2. Web fallback (crisp micro-pulse)
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      if (type === 'zoom_step') {
+      if (resolvedType === 'zoom_step') {
         navigator.vibrate(6);
-      } else if (type === 'scroll_end' || type === 'zoom_end' || type === 'heavy') {
+      } else if (
+        resolvedType === 'scroll_end' ||
+        resolvedType === 'scroll_end_subtle' ||
+        resolvedType === 'zoom_end' ||
+        resolvedType === 'heavy'
+      ) {
         navigator.vibrate([10, 25, 18]);
-      } else if (type === 'scroll_tick' || type === 'tick') {
+      } else if (resolvedType === 'scroll_tick' || resolvedType === 'scroll_tick_subtle' || resolvedType === 'tick') {
         navigator.vibrate(4);
       } else {
         navigator.vibrate(10);
