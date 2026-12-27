@@ -117,6 +117,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let bridgeScript = """
         (function() {
           document.documentElement.dataset.macApp = 'true';
+          if (!document.getElementById('__mac_hide_scrollbars')) {
+            const st = document.createElement('style');
+            st.id = '__mac_hide_scrollbars';
+            st.textContent = 'html, body, * { scrollbar-width: none !important; } ::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }';
+            (document.head || document.documentElement).appendChild(st);
+          }
           const send = (payload) => {
             try { window.webkit.messageHandlers.macBridge.postMessage(payload); } catch {}
           };
